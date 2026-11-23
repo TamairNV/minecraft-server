@@ -226,14 +226,90 @@ $('command').addEventListener('keydown', (e) => {
   e.target.value = history_[historyAt] || '';
 });
 
-// ---- whitelist
+// ---- whitelist (and which website logins belong to each player)
 let whitelistNames = [];
+const FROM = { admin: 'set here', signup: 'Discord sign-up' };
+
+// One login: the email, with Edit (change it in place) and Unlink. `old` empty = a new login for `name`.
+function loginEditor(name, old, done) {
+  const wrap = document.createElement('span');
+  wrap.className = 'login-edit';
+  const box = input(old, `Email for ${name}`);
+  box.type = 'email';
+  box.placeholder = 'email';
+  const save = button('Save', async () => {
+    if (await act('progress/links/change', { old_email: old, email: box.value, name }, old ? 'Email changed.' : 'Login linked.')) done(true);
+  }, 'primary');
+  const cancel = button('Cancel', () => done(false));
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); save.click(); }
+    if (e.key === 'Escape') cancel.click();
+  });
+  wrap.append(box, save, cancel);
+  setTimeout(() => box.focus(), 0);
+  return wrap;
+}
+
+function loginChip(l) {
+  const chip = document.createElement('span');
+  chip.className = 'login';
+  const show = () => {
+    const email = document.createElement('span');
+    email.className = 'login-email';
+    email.textContent = l.email;
+    const from = document.createElement('span');
+    from.className = 'hint';
+    from.textContent = FROM[l.from] || '';
+    const edit = button('Edit', () => chip.replaceChildren(loginEditor(l.name, l.email, (changed) => (changed ? reloadLogins() : show()))));
+    const rm = button('Unlink', async () => {
+      if (!await ask(`Unlink ${l.email}?`, `That login won't count as ${l.name} any more (no challenge rewards until it's linked again).`, 'Unlink')) return;
+      if (await act('progress/links/remove', { email: l.email }, 'Unlinked.')) reloadLogins();
+    });
+    chip.replaceChildren(email, from, edit, rm);
+  };
+  show();
+  return chip;
+}
+
+function loginsCell(name, logins) {
+  const td = cell('', 'logins');
+  const list = document.createElement('div');
+  list.className = 'login-list';
+  logins.forEach((l) => list.append(loginChip(l)));
+  const add = button(logins.length ? '+ Add' : '+ Add login', () => {
+    const slot = document.createElement('span');
+    slot.className = 'login';
+    slot.append(loginEditor(name, '', (changed) => (changed ? reloadLogins() : (slot.remove(), add.hidden = false))));
+    add.hidden = true;
+    list.append(slot);
+  });
+  if (!logins.length) list.append(Object.assign(document.createElement('span'), { className: 'muted', textContent: 'none' }));
+  td.append(list, add);
+  return td;
+}
+
+function reloadLogins() { $('whitelist-rows').dataset.sig = ''; loadWhitelist(); }
+
 async function loadWhitelist() {
-  const d = await act('whitelist');
+  const [d, ln] = await Promise.all([act('whitelist'), act('progress/links')]);
   if (!d) return;
+  const links = (ln && ln.links) || [];
   whitelistNames = d.players.map((p) => (p.name || '').toLowerCase());
+  const byName = new Map();
+  links.forEach((l) => { const k = l.name.toLowerCase(); byName.set(k, [...(byName.get(k) || []), l]); });
   $('whitelist-empty').hidden = d.players.length > 0;
-  fill('whitelist-rows', d.players, d.players, (p) => {
+  const others = links.filter((l) => !whitelistNames.includes(l.name.toLowerCase()));
+  $('ch-links-empty').hidden = others.length > 0;
+  $('ch-links').replaceChildren(...others.map((l) => {
+    const tr = document.createElement('tr');
+    const a = cell('', 'act');
+    a.append(button('Unlink', async () => { if (await act('progress/links/remove', { email: l.email }, 'Unlinked.')) reloadLogins(); }));
+    tr.append(cell(l.email), cell(l.name), cell(FROM[l.from]), a);
+    return tr;
+  }));
+  // Don't rebuild under someone who's typing an email.
+  if ($('whitelist-rows').querySelector('.login-edit input:focus')) return;
+  fill('whitelist-rows', d.players, [d.players, links], (p) => {
     const tr = document.createElement('tr');
     const who = cell('');
     const inner = document.createElement('span');
@@ -245,7 +321,7 @@ async function loadWhitelist() {
       if (!await ask(`Remove ${p.name}?`, "They won't be able to join until they're added again.", 'Remove')) return;
       if (await act('whitelist', { name: p.name, action: 'remove' }, `Removed ${p.name}.`)) await waitForWhitelist(p.name, false);
     }));
-    tr.append(who, cell(p.op ? 'Operator' : 'Player'), act_);
+    tr.append(who, cell(p.op ? 'Operator' : 'Player'), loginsCell(p.name, byName.get((p.name || '').toLowerCase()) || []), act_);
     return tr;
   });
 }
@@ -786,12 +862,12 @@ async function loadChallenges() {
   if (!d) return;
   ch = d;
   const tierOf = (e) => (e.tier === 'hard' ? 'hard' : 'easy');
-  const cur = [...d.daily.map((x) => [`Today · ${tierOf(x) === 'hard' ? 'Hard' : 'Easy'}`, 'daily', x]), ...d.weekly.map((x) => ['This week', 'weekly', x])];
+  const cur = [...d.daily.map((x) => [`Today · ${tierOf(x) === 'hard' ? 'Hard' : 'Easy'}`, 'daily', x]), ...d.weekly.map((x) => [`This week${tierOf(x) === 'hard' ? ' · Hard' : ''}`, 'weekly', x])];
   $('ch-current').replaceChildren(...cur.map(([label, kind, x]) => {
     const tr = document.createElement('tr');
     const sel = document.createElement('select');
     sel.setAttribute('aria-label', `Swap ${x.text}`);
-    d.pools[kind].filter((e) => e.enabled !== false && e.id !== x.id && (kind !== 'daily' || tierOf(e) === tierOf(x))).forEach((e) => sel.append(new Option(e.text.replace('{n}', Math.round((e.target / chScale(e.metric)) * 10) / 10), e.id)));
+    d.pools[kind].filter((e) => e.enabled !== false && e.id !== x.id && tierOf(e) === tierOf(x)).forEach((e) => sel.append(new Option(e.text.replace('{n}', Math.round((e.target / chScale(e.metric)) * 10) / 10), e.id)));
     const swapTd = cell(''); swapTd.append(sel);
     const a = cell('', 'act');
     a.append(button('Swap', async () => {
@@ -818,16 +894,11 @@ async function loadChallenges() {
     tr.append(cell(when(r.at)), cell(r.name), cell(r.key), cell(r.state === 'done' ? 'Given' : r.state), a);
     return tr;
   }));
-  const links = [...d.links.manual.map((l) => ({ ...l, from: 'Here' })), ...d.links.onboard.map((l) => ({ ...l, from: 'Discord sign-up' }))];
-  $('ch-links').replaceChildren(...links.map((l) => {
-    const tr = document.createElement('tr');
-    const a = cell('', 'act');
-    if (l.from === 'Here') a.append(button('Remove', async () => { if (await act('progress/links/remove', { email: l.email }, 'Link removed.')) loadChallenges(); }));
-    tr.append(cell(l.email), cell(l.name), cell(l.from), a);
-    return tr;
-  }));
   renderPools(d.pools);
   renderGoals(d.goals);
+  const gs = d.goals_state || {};
+  const reached = (gs.reached || []).map((g) => g.text);
+  setText($('ch-goals-state'), `${gs.current ? `Now: ${gs.current.text} (${gs.current.value.toLocaleString()} / ${gs.current.target.toLocaleString()}).` : 'Every goal is done.'}${reached.length ? ` Reached: ${reached.join('; ')}.` : ''}`);
 }
 
 function poolRow(kind, e) {
@@ -838,7 +909,7 @@ function poolRow(kind, e) {
     target: input(Math.round((e.target / s) * 10) / 10, 'Target', 'num'), reward: input(itemsToText(e.reward), 'Reward'),
   };
   if (kind === 'weekly') f.bonus = input(itemsToText(e.bonus), 'First-to-finish bonus');
-  if (kind === 'daily') {
+  {
     f.tier = document.createElement('select');
     f.tier.setAttribute('aria-label', 'Tier');
     f.tier.append(new Option('Easy', 'easy'), new Option('Hard', 'hard'));
@@ -865,16 +936,16 @@ function renderPools(pools) {
   $('ch-pools').replaceChildren(...['daily', 'weekly'].map((kind) => {
     const box = document.createElement('div');
     const h = document.createElement('h3');
-    h.textContent = kind === 'daily' ? 'Daily pool (3 hard + 5 easy picked each day)' : 'Weekly pool';
+    h.textContent = kind === 'daily' ? 'Daily pool (3 hard + 5 easy picked each day)' : 'Weekly pool (1 hard + 3 easy picked each week)';
     h.className = 'gap';
     const t = document.createElement('table');
     t.className = 'list pool';
-    t.innerHTML = `<thead><tr><th>Id</th><th>Text ({n} = target)</th><th>Stats</th><th>Target</th><th>Reward</th>${kind === 'weekly' ? '<th>First-to-finish bonus</th>' : '<th>Tier</th>'}<th>On</th><th></th></tr></thead>`;
+    t.innerHTML = `<thead><tr><th>Id</th><th>Text ({n} = target)</th><th>Stats</th><th>Target</th><th>Reward</th>${kind === 'weekly' ? '<th>First-to-finish bonus</th>' : ''}<th>Tier</th><th>On</th><th></th></tr></thead>`;
     const body = document.createElement('tbody');
     body.id = `ch-pool-${kind}`;
     body.append(...pools[kind].map((e) => poolRow(kind, e)));
     t.append(body);
-    const add = button('Add challenge', () => body.append(poolRow(kind, { id: `${kind[0]}-new-${body.children.length + 1}`, text: 'Do a thing {n} times', metric: { cat: 'custom', keys: ['minecraft:jump'] }, target: 10, reward: [{ item: 'minecraft:dirt', count: 1 }], bonus: kind === 'weekly' ? [{ item: 'minecraft:diamond', count: 1 }] : undefined, tier: kind === 'daily' ? 'easy' : undefined, enabled: true })));
+    const add = button('Add challenge', () => body.append(poolRow(kind, { id: `${kind[0]}-new-${body.children.length + 1}`, text: 'Do a thing {n} times', metric: { cat: 'custom', keys: ['minecraft:jump'] }, target: 10, reward: [{ item: 'minecraft:dirt', count: 1 }], bonus: kind === 'weekly' ? [{ item: 'minecraft:diamond', count: 1 }] : undefined, tier: 'easy', enabled: true })));
     box.append(h, t, add);
     return box;
   }));
@@ -883,8 +954,15 @@ function renderPools(pools) {
 function goalRow(g) {
   const tr = document.createElement('tr');
   const s = chScale(g.metric);
-  const f = { id: input(g.id, 'Id', 'mono'), text: input(g.text, 'Text'), metric: input(metricToText(g.metric), 'Stats', 'mono'), target: input(Math.round((g.target / s) * 10) / 10, 'Target', 'num') };
-  tr.read = () => { const metric = textToMetric(f.metric.value); return { id: f.id.value.trim(), text: f.text.value, metric, target: Math.round(Number(f.target.value) * chScale(metric)) }; };
+  const f = { id: input(g.id, 'Id', 'mono'), text: input(g.text, 'Text'), metric: input(metricToText(g.metric), 'Stats', 'mono'), target: input(Math.round((g.target / s) * 10) / 10, 'Target', 'num'),
+    reward: input(itemsToText(g.reward), 'Everyone gets'), unlock: document.createElement('select') };
+  f.unlock.setAttribute('aria-label', 'Opens');
+  f.unlock.append(new Option('Nothing', ''), new Option('The Nether', 'nether'), new Option('The End', 'end'));
+  f.unlock.value = g.unlock || '';
+  tr.read = () => {
+    const metric = textToMetric(f.metric.value);
+    return { id: f.id.value.trim(), text: f.text.value, metric, target: Math.round(Number(f.target.value) * chScale(metric)), reward: textToItems(f.reward.value), unlock: f.unlock.value };
+  };
   const a = cell('', 'act');
   a.append(button('✕', () => tr.remove()));
   tr.append(...Object.values(f).map((i) => { const td = cell(''); td.append(i); return td; }), a);
@@ -892,7 +970,7 @@ function goalRow(g) {
 }
 function renderGoals(goals) { $('ch-goals').replaceChildren(...goals.map(goalRow)); }
 
-$('ch-goal-add').addEventListener('click', () => $('ch-goals').append(goalRow({ id: `g-new-${$('ch-goals').children.length + 1}`, text: 'Mine {n} blocks together', metric: { cat: 'mined', keys: ['*'] }, target: 100000 })));
+$('ch-goal-add').addEventListener('click', () => $('ch-goals').append(goalRow({ id: `g-new-${$('ch-goals').children.length + 1}`, text: 'Mine {n} blocks together', metric: { cat: 'mined', keys: ['*'] }, target: 100000, reward: [{ item: 'minecraft:diamond', count: 2 }], unlock: '' })));
 $('ch-pools-save').addEventListener('click', (e) => busyWhile(e.currentTarget, async () => {
   const pools = { daily: [...$('ch-pool-daily').children].map((r) => r.read()), weekly: [...$('ch-pool-weekly').children].map((r) => r.read()) };
   if (await act('progress/pools', { pools }, 'Pools saved. New picks use them from the next day or week.')) loadChallenges();
@@ -907,7 +985,7 @@ $('ch-goals-save').addEventListener('click', (e) => busyWhile(e.currentTarget, a
 $('ch-link-form').addEventListener('submit', (e) => {
   e.preventDefault();
   busyWhile(e.submitter, async () => {
-    if (await act('progress/links', { email: $('ch-link-email').value, name: $('ch-link-name').value.trim() }, 'Linked.')) { $('ch-link-form').reset(); loadChallenges(); }
+    if (await act('progress/links', { email: $('ch-link-email').value, name: $('ch-link-name').value.trim() }, 'Linked.')) { $('ch-link-form').reset(); reloadLogins(); }
   });
 });
 $('ch-test').addEventListener('click', (e) => busyWhile(e.currentTarget, async () => {

@@ -96,3 +96,22 @@ def test_daily_tier_is_checked_and_defaults_to_easy(tmp_path):
     assert cd.save_pools(tmp_path, {"daily": [{**e, "tier": "hard"}], "weekly": []})["daily"][0]["tier"] == "hard"
     with pytest.raises(cd.PoolError):
         cd.save_pools(tmp_path, {"daily": [{**e, "tier": "insane"}], "weekly": []})
+
+
+def test_goal_reward_and_unlock_validated(tmp_path):
+    from app import challenges_default as cd2
+    base = {"id": "g1", "text": "Mine {n}", "metric": {"cat": "mined", "keys": ["*"]}, "target": 10}
+    out = cd2.save_goals(tmp_path, [{**base, "reward": [{"item": "minecraft:diamond", "count": 2}], "unlock": "nether"}])
+    assert out[0]["unlock"] == "nether" and out[0]["reward"] == [{"item": "minecraft:diamond", "count": 2}]
+    assert cd2.save_goals(tmp_path, [base])[0] == {**base, "reward": [], "unlock": ""}
+    import pytest as _pt
+    with _pt.raises(cd2.PoolError):
+        cd2.save_goals(tmp_path, [{**base, "unlock": "aether"}])
+
+
+def test_defaults_valid_and_first_goals_open_nether_then_end(tmp_path):
+    from app import challenges_default as cd2
+    cd2.save_pools(tmp_path, cd2.DEFAULT_POOLS)
+    cd2.save_goals(tmp_path, cd2.DEFAULT_GOALS)
+    assert [g["unlock"] for g in cd2.DEFAULT_GOALS[:2]] == ["nether", "end"]
+    assert sum(1 for e in cd2.DEFAULT_POOLS["weekly"] if e.get("tier") == "hard") >= 5

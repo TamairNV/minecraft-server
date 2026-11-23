@@ -74,7 +74,7 @@ def test_admin_only(tmp_path):
 def test_overview(tmp_path):
     c, *_ = client(tmp_path)
     d = c.get("/admin/api/progress", headers=HEAD).json()
-    assert len(d["daily"]) == 8 and len(d["weekly"]) == 3
+    assert len(d["daily"]) == 8 and len(d["weekly"]) == 4
     assert len(d["pools"]["daily"]) >= 20 and d["goals"] and d["links"] == {"onboard": [], "manual": []}
 
 

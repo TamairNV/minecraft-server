@@ -40,8 +40,14 @@
       <input id="player" autocomplete="off" spellcheck="false" maxlength="16" placeholder="Minecraft name" required>
       <button class="btn primary" type="submit">Add to whitelist</button>
     </form>
-    <table class="list"><thead><tr><th>Player</th><th>Role</th><th></th></tr></thead><tbody id="whitelist-rows"><tr><td class="muted" colspan="5">Loading…</td></tr></tbody></table>
+    <p class="hint">Website logins: the emails each player signs in to this site with, so challenge rewards go to the right player. They come from the Discord sign-up bot, or are set here. Press Edit to change one; a change here wins over the sign-up.</p>
+    <table class="list"><thead><tr><th>Player</th><th>Role</th><th>Website logins</th><th></th></tr></thead><tbody id="whitelist-rows"><tr><td class="muted" colspan="4">Loading…</td></tr></tbody></table>
     <p id="whitelist-empty" class="empty" hidden>Nobody's on the whitelist.</p>
+    <h2 class="gap">Logins for players not on the whitelist</h2>
+    <table class="list"><thead><tr><th>Email</th><th>Minecraft name</th><th>From</th><th></th></tr></thead><tbody id="ch-links"></tbody></table>
+    <p id="ch-links-empty" class="empty" hidden>None.</p>
+    <h2 class="gap">Link a login</h2>
+    <form class="row narrow" id="ch-link-form"><input id="ch-link-email" type="email" placeholder="email" required aria-label="Email"><input id="ch-link-name" placeholder="Minecraft name" required aria-label="Minecraft name"><button class="btn" type="submit">Link</button></form>
   </section>
 
   <section id="tab-backups" class="tab" hidden>
@@ -126,10 +132,7 @@
     <div class="row narrow"><input id="ch-test-items" placeholder="3 diamond, 1 enchanted_book[...]" aria-label="Test reward items"><button class="btn" type="button" id="ch-test">Give me a test reward</button></div>
     <p class="hint">Gives the items to your own linked player (you must be online). Handy for checking a reward before adding it.</p>
 
-    <h2 class="gap">Who's who</h2>
-    <p class="hint">Website logins are matched to Minecraft names from the Discord sign-up bot. Add a link here for anyone who didn't sign up through it (a link here wins).</p>
-    <table class="list"><thead><tr><th>Email</th><th>Minecraft name</th><th>From</th><th></th></tr></thead><tbody id="ch-links"></tbody></table>
-    <form class="row narrow" id="ch-link-form"><input id="ch-link-email" type="email" placeholder="email" required aria-label="Email"><input id="ch-link-name" placeholder="Minecraft name" required aria-label="Minecraft name"><button class="btn" type="submit">Link</button></form>
+    <p class="hint">Who's who (which email belongs to which player) is on the <b>Whitelist</b> tab.</p>
 
     <h2 class="gap">Challenge pools</h2>
     <p class="hint">Rewards are written like <span class="mono">32 oak_log, 10 iron_ingot</span>. Targets use blocks for distances and hours for play time. Stats are a type and names, e.g. <span class="mono">mined: minecraft:*_log</span> or <span class="mono">custom: minecraft:fish_caught</span>.</p>
@@ -137,8 +140,9 @@
     <div class="row narrow"><button class="btn primary" type="button" id="ch-pools-save">Save pools</button></div>
 
     <h2 class="gap">Community goals</h2>
-    <p class="hint">Counted from everyone's stats since the season started. The first unfinished one is shown; the next starts when it's reached.</p>
-    <table class="list"><thead><tr><th>Id</th><th>Text ({n} = target)</th><th>Stats</th><th>Target</th><th></th></tr></thead><tbody id="ch-goals"></tbody></table>
+    <p class="hint">Counted from everyone's stats since the season started, done in order: the first unfinished one is shown and the next starts when it's reached. When a goal is reached every linked player can claim its reward once (no time limit), and "Opens" unlocks that dimension straight away (or when the server next answers).</p>
+    <p class="hint" id="ch-goals-state"></p>
+    <table class="list"><thead><tr><th>Id</th><th>Text ({n} = target)</th><th>Stats</th><th>Target</th><th>Everyone gets</th><th>Opens</th><th></th></tr></thead><tbody id="ch-goals"></tbody></table>
     <div class="row narrow"><button class="btn" type="button" id="ch-goal-add">Add goal</button><button class="btn primary" type="button" id="ch-goals-save">Save goals</button></div>
 
     <h2 class="gap">Fresh start</h2>

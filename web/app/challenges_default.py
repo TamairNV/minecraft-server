@@ -1,6 +1,6 @@
 """Challenge pools and community goals: the defaults, and loading/saving the admin-edited copies.
 
-Pools live in web-data/challenges.json, goals in web-data/goals.json. Nether and End challenges are left out
+Pools live in web-data/challenges.json, goals in web-data/goals.json. Dailies and weeklies each have a hard tier. Nether and End challenges are left out
 of the defaults while those dimensions are locked (DimLock); add them on the admin page once unlocked.
 """
 import json
@@ -51,6 +51,11 @@ def h(id, text, metric, target, reward):
 
 def w(id, text, metric, target, reward, bonus):
     return {**d(id, text, metric, target, reward), "bonus": bonus}
+
+
+def hw(id, text, metric, target, reward, bonus):
+    """A hard weekly: one a week, a real grind, for a reward worth it."""
+    return {**w(id, text, metric, target, reward, bonus), "tier": "hard"}
 
 
 DAILY = [
@@ -137,17 +142,39 @@ WEEKLY = [
     w("w-playtime", "Play for {n} hours", c("custom", "minecraft:play_time"), 10 * 72000, r(("golden_carrot", 32)), r(("diamond", 5))),
     w("w-hoarder", "Open {n} chests or barrels", c("custom", "minecraft:open_chest", "minecraft:open_barrel"), 300, r(("chest", 8)), r(("shulker_shell", 2))),
     w("w-crafter", "Use a crafting table {n} times", c("custom", "minecraft:interact_with_crafting_table"), 150, r(("oak_log", 64)), r(("diamond", 3))),
+    # Hard weeklies: one picked each week. Overworld only, so they work while the Nether and End are locked.
+    hw("hw-miner", "Mine {n} blocks", c("mined", "*"), 25000, r(("diamond", 12), (MENDING, 1)), r(("netherite_ingot", 1))),
+    hw("hw-diamonds", "Mine {n} diamond ore", c("mined", "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore"), 30, r(("diamond_block", 2), (EFFICIENCY, 1)), r(("netherite_ingot", 1))),
+    hw("hw-hunter", "Defeat {n} hostile mobs", c("custom", "minecraft:mob_kills"), 1000, r(("totem_of_undying", 1), ("diamond", 8)), r(("enchanted_golden_apple", 2))),
+    hw("hw-explorer", "Travel {n} blocks on foot", c("custom", "minecraft:walk_one_cm", "minecraft:sprint_one_cm"), 120000 * CM, r(("diamond", 10), ("golden_carrot", 64)), r(("enchanted_golden_apple", 1), (MENDING, 1))),
+    hw("hw-trader", "Trade with villagers {n} times", c("custom", "minecraft:traded_with_villager"), 200, r((MENDING, 2), ("emerald_block", 8)), r(("totem_of_undying", 2))),
+    hw("hw-farmer", "Harvest {n} crops", c("mined", "minecraft:wheat", "minecraft:carrots", "minecraft:potatoes", "minecraft:beetroots", "minecraft:melon", "minecraft:pumpkin"), 2500, r(("enchanted_golden_apple", 1), ("diamond", 6)), r(("netherite_ingot", 1))),
+    hw("hw-angler", "Catch {n} fish", c("custom", "minecraft:fish_caught"), 250, r((MENDING, 1), ("trident", 1)), r(("heart_of_the_sea", 1), ("nautilus_shell", 8))),
+    hw("hw-raider", "Win {n} raids", c("custom", "minecraft:raid_win"), 3, r(("totem_of_undying", 2), ("emerald_block", 6)), r(("enchanted_golden_apple", 2))),
+    hw("hw-builder", "Place {n} blocks of any kind", c("used", "minecraft:*stone*", "minecraft:*planks", "minecraft:*brick*", "minecraft:glass*", "minecraft:*_log"), 15000, r(("diamond", 10), ("shulker_shell", 2)), r(("netherite_ingot", 1))),
+    hw("hw-grinder", "Play for {n} hours", c("custom", "minecraft:play_time"), 25 * 72000, r(("diamond", 10), (UNBREAKING, 1)), r(("enchanted_golden_apple", 1), ("diamond_block", 2))),
 ]
 
 DEFAULT_POOLS = {"daily": DAILY, "weekly": WEEKLY}
 
+UNLOCKS = ("nether", "end")  # what reaching a goal can open (DimLock)
+
+
+def g(id, text, metric, target, reward, unlock=""):
+    return {"id": id, "text": text, "metric": metric, "target": target, "reward": reward, "unlock": unlock}
+
+
+# Done in order. Everyone can claim a goal's reward once it's reached; "unlock" opens that dimension.
 DEFAULT_GOALS = [
-    {"id": "g-mine-100k", "text": "Mine {n} blocks together", "metric": c("mined", "*"), "target": 100_000},
-    {"id": "g-walk-1m", "text": "Walk {n} blocks together", "metric": c("custom", "minecraft:walk_one_cm", "minecraft:sprint_one_cm"), "target": 1_000_000 * CM},
-    {"id": "g-mobs-5k", "text": "Defeat {n} hostile mobs together", "metric": c("custom", "minecraft:mob_kills"), "target": 5_000},
-    {"id": "g-fish-1k", "text": "Catch {n} fish together", "metric": c("custom", "minecraft:fish_caught"), "target": 1_000},
-    {"id": "g-diamonds-500", "text": "Mine {n} diamond ore together", "metric": c("mined", "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore"), "target": 500},
-    {"id": "g-mine-1m", "text": "Mine {n} blocks together", "metric": c("mined", "*"), "target": 1_000_000},
+    g("g-mine-100k", "Mine {n} blocks together", c("mined", "*"), 100_000,
+      r(("obsidian", 10), ("flint_and_steel", 1), ("golden_apple", 2)), "nether"),
+    g("g-eyes", "Defeat {n} blazes and endermen together", c("killed", "minecraft:blaze", "minecraft:enderman"), 300,
+      r(("ender_eye", 4), ("diamond", 5), ("enchanted_golden_apple", 1)), "end"),
+    g("g-mobs-5k", "Defeat {n} hostile mobs together", c("custom", "minecraft:mob_kills"), 5_000, r(("diamond", 4), ("experience_bottle", 32))),
+    g("g-walk-1m", "Walk {n} blocks together", c("custom", "minecraft:walk_one_cm", "minecraft:sprint_one_cm"), 1_000_000 * CM, r(("golden_carrot", 32), (MENDING, 1))),
+    g("g-fish-1k", "Catch {n} fish together", c("custom", "minecraft:fish_caught"), 1_000, r(("heart_of_the_sea", 1), ("emerald_block", 4))),
+    g("g-diamonds-500", "Mine {n} diamond ore together", c("mined", "minecraft:diamond_ore", "minecraft:deepslate_diamond_ore"), 500, r(("diamond_block", 2), ("totem_of_undying", 1))),
+    g("g-mine-1m", "Mine {n} blocks together", c("mined", "*"), 1_000_000, r(("netherite_ingot", 2), ("enchanted_golden_apple", 2))),
 ]
 
 # Reward items are always checked by rewards.validate_reward; rewards.use_registry() adds the game's item list.
@@ -184,10 +211,9 @@ def check_entry(e: dict, weekly: bool) -> dict:
         raise PoolError(f"{e['id']}: the target must be a whole number from 1 to {TARGET_MAX:,}.")
     out = {"id": e["id"], "text": text, "metric": {"cat": e["metric"]["cat"], "keys": list(e["metric"]["keys"])},
            "target": t, "reward": _check_reward(e.get("reward"), "reward"), "enabled": bool(e.get("enabled", True))}
-    if not weekly:
-        if e.get("tier", "easy") not in TIERS:
-            raise PoolError(f"{e['id']}: the tier must be hard or easy.")
-        out["tier"] = e.get("tier", "easy")
+    if e.get("tier", "easy") not in TIERS:
+        raise PoolError(f"{e['id']}: the tier must be hard or easy.")
+    out["tier"] = e.get("tier", "easy")
     if weekly:
         out["bonus"] = _check_reward(e.get("bonus"), "first-to-finish bonus")
     return out
@@ -234,7 +260,14 @@ def save_goals(data: Path, goals: list) -> list:
         t = g.get("target")
         if not isinstance(t, int) or isinstance(t, bool) or not 1 <= t <= 10 ** 12:
             raise PoolError(f"{g['id']}: the target must be a positive whole number.")
-        clean.append({"id": g["id"], "text": g["text"], "metric": {"cat": g["metric"]["cat"], "keys": list(g["metric"]["keys"])}, "target": t})
+        reward = g.get("reward") or []
+        if reward:
+            reward = _check_reward(reward, "reward")
+        unlock = g.get("unlock") or ""
+        if unlock not in ("",) + UNLOCKS:
+            raise PoolError(f"{g['id']}: a goal can open the nether, the end, or nothing.")
+        clean.append({"id": g["id"], "text": g["text"], "metric": {"cat": g["metric"]["cat"], "keys": list(g["metric"]["keys"])},
+                      "target": t, "reward": reward, "unlock": unlock})
     if len({g["id"] for g in clean}) != len(clean):
         raise PoolError("Two goals have the same id.")
     data.mkdir(parents=True, exist_ok=True)

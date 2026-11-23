@@ -55,11 +55,12 @@ function claimButton(key, label) {
   return b;
 }
 
-const TIER_NAMES = { hard: 'Hard', easy: 'Daily' };
+const TIER_NAMES = { hard: 'Hard', easy: 'Daily', goal: 'Community' };
+const DIM_NAMES = { nether: 'the Nether', end: 'the End' };
 
 function card(c, weekly) {
   const art = el('article', `ch card${c.tier ? ` tier-${c.tier}` : ''}`);
-  if (c.tier) art.append(el('span', `tier-badge ${c.tier}`, TIER_NAMES[c.tier]));
+  if (c.tier && (!weekly || c.tier === 'hard')) art.append(el('span', `tier-badge ${c.tier}`, TIER_NAMES[c.tier]));
   art.append(el('h3', '', c.text));
   const rw = el('div', 'ch-reward');
   rw.append(el('b', '', 'Reward'), slotsFor(c.reward));
@@ -103,7 +104,7 @@ function renderClaims(me) {
     const txt = el('div');
     const what = el('b', '', `${c.tier === 'bonus' ? 'Bonus for' : 'For'} "${c.title}"`);
     if (c.level) what.prepend(el('span', `tier-badge ${c.level}`, TIER_NAMES[c.level]), ' ');
-    txt.append(what, el('span', 'muted', left(c.expires).replace('left', 'to claim')));
+    txt.append(what, el('span', 'muted', c.expires ? left(c.expires).replace('left', 'to claim') : 'Community goal reward, no time limit'));
     li.append(slotsFor(c.items), txt, claimButton(c.key));
     return li;
   }));
@@ -142,8 +143,26 @@ function renderGoal(goal, doneCount) {
   const box = $('goal');
   if (!goal) { box.replaceChildren(el('p', 'muted', 'Every community goal is done. Legends.')); return; }
   const pct = Math.min(100, (100 * goal.value) / goal.target);
-  box.replaceChildren(el('h3', '', goal.text), bar(goal.value, goal.target),
+  const parts = [el('h3', '', goal.text)];
+  if (goal.unlock) parts.push(el('p', 'goal-unlock', `Opens ${DIM_NAMES[goal.unlock]} for everyone`));
+  parts.push(bar(goal.value, goal.target),
     el('p', 'muted', `${fmt(goal.value)} / ${fmt(goal.target)} (${pct.toFixed(pct < 10 ? 1 : 0)}%)${doneCount ? ` · ${doneCount} goal${doneCount > 1 ? 's' : ''} already done` : ''}`));
+  if (goal.reward && goal.reward.length) {
+    const rw = el('div', 'ch-reward');
+    rw.append(el('b', '', 'Everyone gets'), slotsFor(goal.reward));
+    parts.push(rw);
+  }
+  box.replaceChildren(...parts);
+}
+
+function renderGoalTrail(reached, next) {
+  const ul = $('goal-trail');
+  const items = [
+    ...reached.map((g) => el('li', 'done', `✔ ${g.text}${g.unlock ? ` (opened ${DIM_NAMES[g.unlock]})` : ''}`)),
+    ...next.map((g) => el('li', 'muted', `Then: ${g.text}${g.unlock ? ` (opens ${DIM_NAMES[g.unlock]})` : ''}`)),
+  ];
+  ul.hidden = !items.length;
+  ul.replaceChildren(...items);
 }
 
 async function refresh(force) {
@@ -163,9 +182,14 @@ async function refresh(force) {
   renderClaims(me);
   $('daily-hard').replaceChildren(...data.daily.filter((c) => c.tier === 'hard').map((c) => card(c, false)));
   $('daily').replaceChildren(...data.daily.filter((c) => c.tier !== 'hard').map((c) => card(c, false)));
-  $('weekly').replaceChildren(...data.weekly.map((c) => card(c, true)));
+  const hardWeekly = data.weekly.filter((c) => c.tier === 'hard');
+  $('weekly-hard').replaceChildren(...hardWeekly.map((c) => card(c, true)));
+  $('weekly').replaceChildren(...data.weekly.filter((c) => c.tier !== 'hard').map((c) => card(c, true)));
+  $('weekly-hard-head').hidden = !hardWeekly.length;
+  $('weekly-easy-head').hidden = !hardWeekly.length;
   if (!data.daily.length) $('daily').replaceChildren(el('p', 'muted', 'Picking today\'s challenges…'));
   renderGoal(data.goal, data.goals_done);
+  renderGoalTrail(data.goals_reached || [], data.goals_next || []);
   renderBoards(data.boards);
   renderHall(data.hall);
   tickCountdowns();

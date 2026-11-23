@@ -118,6 +118,12 @@ class LinkBody(BaseModel):
     name: str = ""
 
 
+class LinkChange(BaseModel):
+    old_email: str = ""
+    email: str
+    name: str
+
+
 class GiveAgain(BaseModel):
     key: str
     name: str
@@ -140,7 +146,7 @@ class PregenStart(BaseModel):
 
 
 def build(server: Path, data: Path, crafty, worlds, ping, packs, engine=None, claims=None, clock=time.time, console=None,
-          network=None, stress=None, autotune=None) -> APIRouter:
+          network=None, stress=None, autotune=None, dimensions=None) -> APIRouter:
     router = APIRouter(prefix="/admin/api", dependencies=[Depends(admin_user)])
     log_file = server / "logs" / "latest.log"
     audit_file = data / "audit.jsonl"
@@ -148,7 +154,7 @@ def build(server: Path, data: Path, crafty, worlds, ping, packs, engine=None, cl
     # One console for the whole app, so only one command waits on the log at a time (see settings.query).
     settings = console or ServerSettings(server, data, crafty)
     chunks = Pregen(server, data, crafty, query=settings.query)
-    dimensions = Dimensions(server, crafty, query=settings.query)
+    dimensions = dimensions or Dimensions(server, crafty, query=settings.query)
     cpu_meter = CpuMeter()
     network = network or Network(Path(os.environ.get("NETMON_LIVE", "/netmon/live.json")),
                                  Path(os.environ.get("NETMON_HISTORY", "/netmon-history/history.json")), log_file)
@@ -501,7 +507,7 @@ def build(server: Path, data: Path, crafty, worlds, ping, packs, engine=None, cl
             raise HTTPException(503, "Challenges aren't running.")
         week, day = engine.store.get("week"), engine.store.get("day")
         brief = lambda i: {"iid": i["iid"], "id": i["id"], "text": describe(i), "reward": i["reward"], "bonus": i.get("bonus"),
-                           "tier": cd.tier(i) if i["kind"] == "daily" else None}
+                           "tier": cd.tier(i)}
         return {
             "daily": [brief(i) for i in engine.store.current("daily", day)] if day else [],
             "weekly": [brief(i) for i in engine.store.current("weekly", week)] if week else [],
@@ -541,6 +547,19 @@ def build(server: Path, data: Path, crafty, worlds, ping, packs, engine=None, cl
         audit(user, "link", f"{body.email.strip().lower()} = {body.name}")
         return {"ok": True}
 
+    @router.get("/progress/links")
+    def progress_links():
+        if claims is None:
+            raise HTTPException(503, "Challenges aren't running.")
+        return {"links": claims.links.all()}
+
+    @router.post("/progress/links/change", dependencies=[Depends(same_origin)])
+    def progress_link_change(body: LinkChange, user: AccessUser = Depends(admin_user)):
+        progress_do(claims.links.change, body.old_email, body.email, body.name)
+        old = body.old_email.strip().lower()
+        audit(user, "link", f"{old + ' -> ' if old else ''}{body.email.strip().lower()} = {body.name}")
+        return {"ok": True}
+
     @router.post("/progress/links/remove", dependencies=[Depends(same_origin)])
     def progress_unlink(body: LinkBody, user: AccessUser = Depends(admin_user)):
         progress_do(claims.links.remove_manual, body.email)
@@ -550,8 +569,11 @@ def build(server: Path, data: Path, crafty, worlds, ping, packs, engine=None, cl
     @router.post("/progress/give-again", dependencies=[Depends(same_origin)])
     def progress_give_again(body: GiveAgain, user: AccessUser = Depends(admin_user)):
         iid, _, tier = body.key.partition(":")
-        inst = engine.store.instance(int(iid)) if iid.isdigit() else None
-        items = (inst or {}).get("bonus" if tier == "bonus" else "reward") if tier in ("reward", "bonus") else None
+        if iid == "goal":
+            items = claims.goal_reward(body.key)
+        else:
+            inst = engine.store.instance(int(iid)) if iid.isdigit() else None
+            items = (inst or {}).get("bonus" if tier == "bonus" else "reward") if tier in ("reward", "bonus") else None
         if not items:
             raise HTTPException(400, "That reward doesn't exist.")
         given = progress_do(claims.give_to, body.name, items)

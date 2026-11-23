@@ -20,7 +20,10 @@ from .stats import names as player_names
 log = logging.getLogger("mc.engine")
 SAVED_RE = re.compile(r"Saved the game")
 DAILY_TIERS = {"hard": 3, "easy": 5}  # picked each day, hard ones first
-DAILY_PICKS, WEEKLY_PICKS = sum(DAILY_TIERS.values()), 3
+WEEKLY_TIERS = {"hard": 1, "easy": 3}  # picked each week
+TIERS = {"daily": DAILY_TIERS, "weekly": WEEKLY_TIERS}
+DAILY_PICKS, WEEKLY_PICKS = sum(DAILY_TIERS.values()), sum(WEEKLY_TIERS.values())
+DIM_NAMES = {"nether": "The Nether", "end": "The End"}
 NAME_RE = re.compile(r"^[A-Za-z0-9_]{1,16}$")
 # In-game note to a player who finishes a daily: [Hard] in red, [Daily] in green.
 TIER_TAG = {"hard": ("[Hard] ", "red"), "easy": ("[Daily] ", "green")}
@@ -44,8 +47,11 @@ def fmt(n: float) -> str:
 
 
 class Engine:
-    def __init__(self, server: Path, data: Path, crafty, query, store: pg.Store, clock=time.time, rng=None, sleep=time.sleep):
+    def __init__(self, server: Path, data: Path, crafty, query, store: pg.Store, clock=time.time, rng=None, sleep=time.sleep,
+                 unlock=None):
+        """unlock(dim) opens a dimension when a goal says so; it raises on failure and is retried every tick."""
         self.server, self.data, self.crafty, self.query, self.store = server, data, crafty, query, store
+        self.unlock = unlock
         self.clock, self.rng, self.sleep = clock, rng or random.Random(), sleep
         self._lock = threading.RLock()
 
@@ -134,38 +140,41 @@ class Engine:
                     self.rollover_week(week, totals)
                 if self.store.mark("day:" + day) is None:
                     self.rollover_day(day, totals)
-            day_now = self.store.get("day")
+            day_now, week_now = self.store.get("day"), self.store.get("week")
             if day_now:
                 self.fill_daily(day_now)
+            if week_now:
+                self.fill("weekly", week_now)
             self.check_completions()
             self.check_goals()
-
-    def _pick(self, kind: str, period: str, count: int, previous: str | None) -> None:
-        avoid = {i["id"] for i in self.store.current(kind, previous)} if previous else set()
-        for entry in pg.pick(cd.load_pools(self.data)[kind], count, avoid, self.rng):
-            self.store.add_instance(kind, period, entry)
+            self.do_unlocks()
 
     def fill_daily(self, day: str, previous: str | None = None, avoid: set | None = None) -> None:
-        """Tops the day up to DAILY_TIERS of each tier. Days picked before tiers existed (2 easy) keep theirs and
-        progress on them; only the missing ones are added. Progress on added ones counts from the day's mark."""
-        current = self.store.current("daily", day)
-        have = {t: 0 for t in DAILY_TIERS}
+        self.fill("daily", day, previous, avoid)
+
+    def fill(self, kind: str, period: str, previous: str | None = None, avoid: set | None = None) -> None:
+        """Tops the day or week up to TIERS[kind] of each tier. Periods picked before a tier existed keep theirs and
+        progress on them; only the missing ones are added. Progress on added ones counts from the period's mark.
+        A pool with no entries of a tier (e.g. an old saved pool with no hard weeklies) just adds none."""
+        tiers = TIERS[kind]
+        current = self.store.current(kind, period)
+        have = {t: 0 for t in tiers}
         for inst in current:
             have[cd.tier(inst)] += 1
-        if all(have[t] >= n for t, n in DAILY_TIERS.items()):
+        if all(have[t] >= n for t, n in tiers.items()):
             return
-        pool = cd.load_pools(self.data)["daily"]
+        pool = cd.load_pools(self.data)[kind]
         taken = {i["id"] for i in current}
         avoid = set(avoid or ())
         if previous:
-            avoid |= {i["id"] for i in self.store.current("daily", previous)}
-        for t, n in DAILY_TIERS.items():
+            avoid |= {i["id"] for i in self.store.current(kind, previous)}
+        for t, n in tiers.items():
             if have[t] >= n:
                 continue
             options = [e for e in pool if cd.tier(e) == t and e["id"] not in taken]
             for entry in pg.pick(options, n - have[t], avoid, self.rng):
                 entry["tier"] = t
-                self.store.add_instance("daily", day, entry)
+                self.store.add_instance(kind, period, entry)
 
     def rollover_day(self, day: str, totals: dict | None = None) -> None:
         previous = self.store.get("day")
@@ -178,8 +187,7 @@ class Engine:
         totals = self.take_mark("week:" + week, totals)
         if previous and previous != week:
             self._write_hall(previous, totals)
-        if not self.store.current("weekly", week):
-            self._pick("weekly", week, WEEKLY_PICKS, previous)
+        self.fill("weekly", week, previous)
         self.store.put("week", week)
 
     def _board(self, totals: dict, mark: dict, board: str) -> list:
@@ -248,23 +256,54 @@ class Engine:
         totals = self.totals() if totals is None else totals
         season = self.store.mark("season") or {}
         done = self.store.get("goals_done", [])
-        current = None
+        current, upcoming = None, []
         for g in cd.load_goals(self.data):
             if g["id"] in done:
                 continue
+            if current is not None:
+                upcoming.append({"text": pg.describe(g), "unlock": g.get("unlock", "")})
+                continue
             value = sum(pg.metric_value(pg.delta(flat, season.get(u)), g["metric"]) for u, flat in totals.items())
             current = {"id": g["id"], "text": pg.describe(g), "value": pg.shown(g["metric"], value),
-                       "target": pg.shown(g["metric"], g["target"]), "raw": value, "raw_target": g["target"]}
-            break
-        return {"current": current, "done": done}
+                       "target": pg.shown(g["metric"], g["target"]), "raw": value, "raw_target": g["target"],
+                       "reward": g.get("reward") or [], "unlock": g.get("unlock", "")}
+        reached = self.store.get("goal_rewards", {})
+        return {"current": current, "done": done, "upcoming": upcoming[:3],
+                "reached": [{"id": i, **reached[i]} for i in done if i in reached]}
 
     def check_goals(self) -> None:
         for _ in range(20):
             cur = self.goals_state()["current"]
             if not cur or cur["raw"] < cur["raw_target"]:
                 return
+            # The reward is frozen when the goal is reached, so later edits to goals.json don't change what's owed.
+            reached = self.store.get("goal_rewards", {})
+            reached[cur["id"]] = {"text": cur["text"], "reward": cur["reward"], "unlock": cur["unlock"], "at": self.clock()}
+            self.store.put("goal_rewards", reached)
             self.store.put("goals_done", self.store.get("goals_done", []) + [cur["id"]])
-            self.announce(f"Community goal reached: {cur['text']}! Thanks everyone.")
+            if cur["unlock"]:
+                self.store.put("unlocks_pending", sorted(set(self.store.get("unlocks_pending", []) + [cur["unlock"]])))
+            parts = [f"Community goal reached: {cur['text']}!"]
+            if cur["unlock"]:
+                parts.append(f"{DIM_NAMES[cur['unlock']]} is now open!")
+            if cur["reward"]:
+                parts.append("Everyone can claim a reward on the website.")
+            self.announce(" ".join(parts) if len(parts) > 1 else parts[0] + " Thanks everyone.")
+
+    def do_unlocks(self) -> None:
+        """Opens dimensions that reached goals asked for. Kept pending (and retried each tick) until it works."""
+        pending = self.store.get("unlocks_pending", [])
+        if not pending or self.unlock is None:
+            return
+        left = []
+        for dim in pending:
+            try:
+                self.unlock(dim)
+                log.info("goal opened %s", dim)
+            except Exception as e:  # the server may be down or busy: try again next tick
+                log.warning("couldn't open %s yet: %s", dim, e)
+                left.append(dim)
+        self.store.put("unlocks_pending", left)
 
     # ---- what the pages show
     def week_boards(self, totals: dict | None = None) -> dict:
@@ -323,10 +362,9 @@ class Engine:
         entry = next((e for e in cd.load_pools(self.data)[inst["kind"]] if e["id"] == pool_id), None)
         if entry is None:
             raise cd.PoolError("That pool entry doesn't exist.")
-        if inst["kind"] == "daily":
-            if cd.tier(entry) != cd.tier(inst):
-                raise cd.PoolError(f"Swap a {cd.tier(inst)} challenge for another {cd.tier(inst)} one.")
-            entry = {**entry, "tier": cd.tier(inst)}
+        if cd.tier(entry) != cd.tier(inst):
+            raise cd.PoolError(f"Swap a {cd.tier(inst)} challenge for another {cd.tier(inst)} one.")
+        entry = {**entry, "tier": cd.tier(inst)}
         self.store.replace_instance(iid, entry)
         return entry
 
@@ -338,9 +376,4 @@ class Engine:
             current = self.store.current(kind, period)
             with self.store.conn() as c:
                 c.execute("UPDATE instances SET active=0 WHERE kind=? AND period=?", (kind, period))
-            avoid = {i["id"] for i in current}
-            if kind == "daily":
-                self.fill_daily(period, avoid=avoid)
-                return
-            for entry in pg.pick(cd.load_pools(self.data)[kind], WEEKLY_PICKS, avoid, self.rng):
-                self.store.add_instance(kind, period, entry)
+            self.fill(kind, period, avoid={i["id"] for i in current})

@@ -90,7 +90,7 @@ dialog .row{justify-self:stretch}
 .list.pool input,#ch-goals input{width:100%;min-width:4rem;font-size:.85rem}
 .list.pool input.num,#ch-goals input.num{max-width:6rem}
 .list.pool td,#ch-goals td{padding:.3rem .3rem}
-#tab-challenges h3.gap{margin-top:1rem;font-size:1.05rem}
+#tab-challenges h3.gap{margin-top:1rem;font-size:1rem}
 #ch-current select{max-width:16rem}
 
 /* ---- network */
@@ -99,7 +99,7 @@ dialog .row{justify-self:stretch}
 .network{--ok:var(--grass);--warn:var(--gold);--crit:#ff7a62;--out:#8fd460;--in:#ffd84a}
 .net-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem 1rem;margin-bottom:1rem}
 .net-status{display:flex;align-items:baseline;flex-wrap:wrap;gap:.25rem .75rem}
-.net-status b{font-family:var(--head);font-size:1.9rem;line-height:1}
+.net-status b{font-family:var(--head);font-size:2rem;line-height:1;letter-spacing:.0625em}
 .net-status span{color:var(--dim)}
 .net-status[data-level=ok] b{color:var(--ok)}
 .net-status[data-level=warn] b{color:var(--warn)}
@@ -199,7 +199,7 @@ dialog .row{justify-self:stretch}
 .tune{border:1px solid var(--line);background:var(--earth2);padding:1rem;margin:0 0 1.25rem}
 .tune-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.4rem .9rem}
 .tune-head h2{margin:0}
-.tune-level{font-family:var(--head);font-size:1.6rem;line-height:1;color:var(--dim)}
+.tune-level{font-family:var(--head);font-size:2rem;line-height:1;color:var(--dim);letter-spacing:.0625em}
 .tune-level[data-level=ok]{color:var(--ok)}
 .tune-level[data-level=warn]{color:var(--warn)}
 .tune-level[data-level=crit]{color:var(--crit)}
@@ -219,3 +219,13 @@ dialog .row{justify-self:stretch}
 .tune-scroll{overflow-x:auto}
 .tune-scroll table{min-width:36rem}
 .tune-scroll td:first-child{white-space:nowrap}
+
+/* website logins on the whitelist tab */
+td.logins .login-list+.btn{margin-top:.3rem}
+.login-list{display:grid;gap:.3rem}
+.login{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem}
+.login-email{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.9rem;overflow-wrap:anywhere}
+.login .btn{padding:.15rem .5rem;font-size:.85rem}
+.login-edit{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center}
+.login-edit input{min-width:14rem}
+

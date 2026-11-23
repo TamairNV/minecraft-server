@@ -3,6 +3,7 @@ import hashlib
 import html
 import json
 import logging
+import mimetypes
 import os
 import threading
 import time
@@ -22,7 +23,8 @@ from .engine import Engine
 from .icons import Icons
 from .links import Links
 from .settings import ServerSettings
-from .crafty import Crafty
+from .crafty import Crafty, CraftyError
+from .dimensions import Dimensions
 from .skins import Skins
 from .tnv_access import AccessUser, current_user, require_role
 from .worlds import Worlds, read_json
@@ -45,6 +47,9 @@ def blocking_ping():
 
 
 worlds = Worlds(SERVER, BACKUPS, crafty, blocking_ping)
+# The slim image has no /etc/mime.types, so fonts would go out as text/plain.
+mimetypes.add_type("font/ttf", ".ttf")
+mimetypes.add_type("font/woff2", ".woff2")
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
 templates = Jinja2Templates(directory=HERE / "templates")
@@ -68,7 +73,20 @@ def player_audit(who: str, action: str, detail: str) -> None:
 
 
 claims = rewards.Claims(progress_store, console.query, links, audit=player_audit)
-engine = Engine(SERVER, DATA, crafty, console.query, progress_store)
+dimensions = Dimensions(SERVER, crafty, query=console.query)
+
+
+def goal_unlock(dim: str) -> None:
+    """A reached community goal opens a dimension (through the DimLock plugin, or its file while stopped)."""
+    try:
+        running = crafty.running()
+    except CraftyError:
+        running = False
+    if dimensions.set(dim, False, running):
+        raise RuntimeError(f"{dim} still reports locked")
+
+
+engine = Engine(SERVER, DATA, crafty, console.query, progress_store, unlock=goal_unlock)
 autotune = AutoTune(SERVER, DATA, Path(os.environ.get("NETMON_LIVE", "/netmon/live.json")), crafty, console.query)
 rewards.use_registry(SERVER)
 
@@ -168,7 +186,8 @@ async def errors(request: Request, exc: StarletteHTTPException):
     return HTMLResponse(f"<!doctype html><title>TNV SMP</title><p>{html.escape(str(exc.detail))}</p>", status_code=exc.status_code)
 
 
-app.include_router(admin.build(SERVER, DATA, crafty, worlds, blocking_ping, packs, engine=engine, claims=claims, console=console, autotune=autotune))
+app.include_router(admin.build(SERVER, DATA, crafty, worlds, blocking_ping, packs, engine=engine, claims=claims, console=console, autotune=autotune,
+                              dimensions=dimensions))
 _online = {"at": -1e9, "value": None}
 
 

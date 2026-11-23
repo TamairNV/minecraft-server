@@ -40,20 +40,22 @@ def build(engine, claims, clock=time.time, online=lambda: None, icons=None) -> A
             rows.sort(key=lambda r: (not r["done"], -r["value"], r["name"].lower()))
             out = {"iid": inst["iid"], "text": pg.describe(inst), "target": pg.shown(inst["metric"], inst["target"]),
                    "reward": inst["reward"], "progress": rows, "raw": prog}
-            if inst["kind"] == "daily":
-                out["tier"] = cd.tier(inst)
+            out["tier"] = cd.tier(inst)
             if inst["kind"] == "weekly":
                 out["bonus"] = inst.get("bonus", [])
                 out["bonus_winner"] = names.get(first, first[:8]) if first else None
             return out
 
         week, day = engine.store.get("week"), engine.store.get("day")
+        goals = engine.goals_state(totals)
         value = {
             # hard ones first (days picked before tiers existed have their easy ones first by id)
             "daily": sorted((card(i) for i in engine.store.current("daily", day)), key=lambda c: c["tier"] != "hard") if day else [],
-            "weekly": [card(i) for i in engine.store.current("weekly", week)] if week else [],
-            "goal": engine.goals_state(totals)["current"],
-            "goals_done": len(engine.goals_state(totals)["done"]),
+            "weekly": sorted((card(i) for i in engine.store.current("weekly", week)), key=lambda c: c["tier"] != "hard") if week else [],
+            "goal": goals["current"],
+            "goals_done": len(goals["done"]),
+            "goals_reached": [{"text": g["text"], "unlock": g.get("unlock", ""), "reward": g.get("reward") or []} for g in goals["reached"]],
+            "goals_next": goals["upcoming"],
             "boards": engine.week_boards(totals),
             "hall": engine.hall(),
             "ends": {"day": pg.next_day(now), "week": pg.next_week(now)},

@@ -104,8 +104,11 @@ HEAD = {"Cf-Access-Jwt-Assertion": "x", "Origin": "http://testserver"}
 def test_challenges_payload_shape(tmp_path):
     c, engine, server, sent = client(tmp_path)
     d = c.get("/api/challenges", headers=HEAD).json()
-    assert len(d["daily"]) == 8 and len(d["weekly"]) == 3
+    assert len(d["daily"]) == 8 and len(d["weekly"]) == 4
     assert [c["tier"] for c in d["daily"]] == ["hard"] * 3 + ["easy"] * 5
+    assert [c["tier"] for c in d["weekly"]] == ["hard"] + ["easy"] * 3
+    assert d["goal"]["unlock"] == "nether" and d["goal"]["reward"]
+    assert d["goals_next"][0]["unlock"] == "end"
     card = d["weekly"][0]
     assert {"iid", "text", "target", "reward", "bonus", "bonus_winner", "progress", "mine"} <= set(card)
     assert d["me"]["linked"] and d["me"]["name"] == "Alex"

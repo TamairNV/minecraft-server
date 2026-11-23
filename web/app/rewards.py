@@ -1,6 +1,7 @@
 """Challenge rewards: checking them, and giving them when a player presses Claim on the site.
 
-A reward is given with console `give <name> <item> <count>` and only counts as given when the game logs
+Rewards come from daily and weekly challenges (key "<iid>:reward|bonus") and reached community goals
+(key "goal:<id>"). A reward is given with console `give <name> <item> <count>` and only counts as given when the game logs
 "Gave ...". The player must be online. Each reward can be claimed once (a unique row in `claims`).
 """
 import json
@@ -123,8 +124,23 @@ class Claims:
                 if key not in claimed:
                     title = describe(inst)
                     out.append({"key": key, "kind": inst["kind"], "tier": tier, "title": title, "items": items, "expires": until,
-                                "level": ("hard" if inst.get("tier") == "hard" else "easy") if inst["kind"] == "daily" else None})
+                                "level": "hard" if inst.get("tier") == "hard" else ("easy" if inst["kind"] == "daily" else None)})
+        # Community goals: every player can claim a reached goal's reward once, with no time limit.
+        reached = self.store.get("goal_rewards", {})
+        for gid in self.store.get("goals_done", []):
+            g = reached.get(gid)
+            key = f"goal:{gid}"
+            if g and g.get("reward") and key not in claimed:
+                out.append({"key": key, "kind": "goal", "tier": "reward", "title": g["text"], "items": g["reward"],
+                            "expires": None, "level": "goal", "unlock": g.get("unlock", "")})
         return out
+
+    def goal_reward(self, key: str) -> list | None:
+        """The items for a goal:<id> claim key, for Give again."""
+        if not key.startswith("goal:"):
+            return None
+        g = self.store.get("goal_rewards", {}).get(key[5:])
+        return (g or {}).get("reward") or None
 
     def claim(self, email: str, key: str, now: float) -> dict:
         player = self.links.player_for(email)

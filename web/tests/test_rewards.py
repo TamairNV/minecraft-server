@@ -61,10 +61,28 @@ def test_links_manual_wins_and_only_approved(tmp_path):
     links.set_manual("bea@example.com", "Bea")
     links.set_manual("alex@example.com", "Bea")
     assert links.player_for("ALEX@example.com") == {"name": "Bea", "uuid": "u-bea"}
-    links.remove_manual("alex@example.com")
+    links.remove_manual("alex@example.com")  # a sign-up email: unlinking hides it, the bot's link doesn't come back
+    assert links.player_for("alex@example.com") is None
+    assert links.list()["onboard"] == [{"email": "alex@example.com", "name": "Alex", "hidden": True}]
+    links.set_manual("alex@example.com", "Alex")  # linking it again works
     assert links.player_for("alex@example.com")["name"] == "Alex"
+    links.remove_manual("bea@example.com")  # not from the bot: simply removed
+    assert "bea@example.com" not in json.loads((tmp_path / "data" / "links.json").read_text())
     with pytest.raises(rw.LinkError):
         links.set_manual("x@example.com", "Not A Name!")
+
+
+def test_links_change_email(tmp_path):
+    server, db = setup_server(tmp_path, [("alex@example.com", "Alex", "approved")])
+    links = Links(db, tmp_path / "data", server)
+    links.change("alex@example.com", "alex.new@example.com", "Alex")  # from the sign-up to a new email
+    assert links.player_for("alex@example.com") is None
+    assert links.player_for("alex.new@example.com") == {"name": "Alex", "uuid": "u-alex"}
+    links.change("alex.new@example.com", "alex3@example.com", "Alex")  # an admin-set email moves
+    assert [(l["email"], l["from"]) for l in links.all()] == [("alex3@example.com", "admin")]
+    with pytest.raises(rw.LinkError):
+        links.change("alex3@example.com", "not-an-email", "Alex")
+    assert links.player_for("alex3@example.com")["name"] == "Alex"  # a refused change leaves the old one
 
 
 def test_links_missing_onboard_db(tmp_path):
@@ -298,3 +316,20 @@ def test_weekly_bonus_only_for_first(tmp_path):
     # Weekly rewards last 14 days after the week (week of 2026-11-09 ends 11-16, so until 11-30).
     assert claims.claimable("u-bea", DAY + 18 * 86400) != []
     assert claims.claimable("u-bea", DAY + 20 * 86400) == []
+
+
+def test_goal_reward_claimable_by_everyone_once(tmp_path):
+    game = Game()
+    claims, iid = setup_claims(tmp_path, game)
+    claims.claim("alex@example.com", f"{iid}:reward", DAY + 60)
+    claims.store.put("goals_done", ["g1"])
+    claims.store.put("goal_rewards", {"g1": {"text": "Mine 10 blocks together", "unlock": "nether", "at": DAY,
+                                              "reward": [{"item": "minecraft:obsidian", "count": 10}]}})
+    far = DAY + 60 * 86400  # goal rewards never expire
+    for uuid in ("u-alex", "u-bea"):
+        assert [c["key"] for c in claims.claimable(uuid, far) if c["kind"] == "goal"] == ["goal:g1"]
+    claims.claim("alex@example.com", "goal:g1", far)
+    assert game.gives()[-1] == "give Alex minecraft:obsidian 10"
+    assert [c["key"] for c in claims.claimable("u-alex", far + 10)] == []
+    assert [c["key"] for c in claims.claimable("u-bea", far + 10)] == ["goal:g1"]
+    assert claims.goal_reward("goal:g1") == [{"item": "minecraft:obsidian", "count": 10}]

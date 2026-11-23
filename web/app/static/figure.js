@@ -1,16 +1,26 @@
 // A player built from their real skin with CSS 3D boxes. No canvas or WebGL, so a
 // whole crowd stays cheap. Sizes are multiples of --s, so figures can resize freely.
+//
+// CSS 3D has no depth buffer: the browser sorts planes, and planes that touch or sit a
+// fraction of a pixel apart swap order as the figure moves, which flickers. So:
+//  - the outer skin layer of the body, arms and legs is painted on the same face as the
+//    base layer (two backgrounds) instead of a second box 0.1 px further out;
+//  - only the hat keeps its own box, a full half-pixel out like the game;
+//  - faces nobody sees that share a plane with another part (top of the body under the
+//    head, tops of the legs, the body's sides behind the arms, the legs' inner sides) are
+//    left out or pulled in slightly.
 const Figure = (() => {
   const box = (u, v, w, h, d) => ({ u, v, w, h, d });
   const parts = (slim) => {
     const a = slim ? 3 : 4;
     return {
-      head: { x: 0, y: 4, base: box(0, 0, 8, 8, 8), over: box(32, 0, 8, 8, 8), grow: 1.13 },
-      body: { x: 0, y: 14, base: box(16, 16, 8, 12, 4), over: box(16, 32, 8, 12, 4), grow: 1.06 },
-      armR: { x: -(4 + a / 2), y: 14, pivot: -5, base: box(40, 16, a, 12, 4), over: box(40, 32, a, 12, 4), grow: 1.08 },
-      armL: { x: 4 + a / 2, y: 14, pivot: -5, base: box(32, 48, a, 12, 4), over: box(48, 48, a, 12, 4), grow: 1.08 },
-      legR: { x: -2, y: 26, pivot: -6, base: box(0, 16, 4, 12, 4), over: box(0, 32, 4, 12, 4), grow: 1.06 },
-      legL: { x: 2, y: 26, pivot: -6, base: box(16, 48, 4, 12, 4), over: box(0, 48, 4, 12, 4), grow: 1.06 },
+      // 'left' faces +x, 'right' faces -x.
+      head: { x: 0, y: 4, base: box(0, 0, 8, 8, 8), over: box(32, 0, 8, 8, 8), grow: 9 / 8, hat: true },
+      body: { x: 0, y: 14, base: box(16, 16, 8, 12, 4), over: box(16, 32, 8, 12, 4), skip: ['top'], inset: { left: 0.35, right: 0.35 } },
+      armR: { x: -(4 + a / 2), y: 14, pivot: -5, base: box(40, 16, a, 12, 4), over: box(40, 32, a, 12, 4) },
+      armL: { x: 4 + a / 2, y: 14, pivot: -5, base: box(32, 48, a, 12, 4), over: box(48, 48, a, 12, 4) },
+      legR: { x: -2, y: 26, pivot: -6, base: box(0, 16, 4, 12, 4), over: box(0, 32, 4, 12, 4), skip: ['top'], inset: { left: 0.2 } },
+      legL: { x: 2, y: 26, pivot: -6, base: box(16, 48, 4, 12, 4), over: box(0, 48, 4, 12, 4), skip: ['top'], inset: { right: 0.2 } },
     };
   };
   const px = (n) => `calc(var(--s) * ${n}px)`;
@@ -51,24 +61,38 @@ const Figure = (() => {
     }
   }
 
-  function face(b, side, opts, grow) {
+  // Where a side of a box is on the skin, and its size.
+  function uv(b, side) {
     const { u, v, w, h, d } = b;
-    const map = {
-      front: [u + d, v + d, w, h, `translateZ(${px((d / 2) * grow)})`],
-      back: [u + d + w + d, v + d, w, h, `rotateY(180deg) translateZ(${px((d / 2) * grow)})`],
-      right: [u, v + d, d, h, `rotateY(-90deg) translateZ(${px((w / 2) * grow)})`],
-      left: [u + d + w, v + d, d, h, `rotateY(90deg) translateZ(${px((w / 2) * grow)})`],
-      top: [u + d, v, w, d, `rotateX(90deg) translateZ(${px((h / 2) * grow)})`],
-      bottom: [u + d + w, v, w, d, `rotateX(-90deg) translateZ(${px((h / 2) * grow)})`],
-    };
-    const [fx, fy, fw, fh, turn] = map[side];
+    return {
+      front: [u + d, v + d, w, h], back: [u + d + w + d, v + d, w, h],
+      right: [u, v + d, d, h], left: [u + d + w, v + d, d, h],
+      top: [u + d, v, w, d], bottom: [u + d + w, v, w, d],
+    }[side];
+  }
+
+  // One face. `layer` (a second box on the skin) is painted on top of it on the same plane.
+  function face(b, side, opts, grow, layer, inset) {
+    const { w, h, d } = b;
+    const out = { front: d / 2, back: d / 2, right: w / 2, left: w / 2, top: h / 2, bottom: h / 2 }[side] * grow - (inset || 0);
+    const turn = { front: '', back: 'rotateY(180deg) ', right: 'rotateY(-90deg) ', left: 'rotateY(90deg) ', top: 'rotateX(90deg) ', bottom: 'rotateX(-90deg) ' }[side];
+    const [fx, fy, fw, fh] = uv(b, side);
     const el = document.createElement('i');
     el.style.cssText = `width:${px(fw)};height:${px(fh)};margin:${px(-fh / 2)} 0 0 ${px(-fw / 2)};`
-      + `transform:${turn} scale(${grow});`;
+      + `transform:${turn}translateZ(${px(out)})${grow === 1 ? '' : ` scale(${grow})`};`;
     if (opts.url) {
-      el.style.backgroundImage = `url("${opts.url}")`;
-      el.style.backgroundSize = `${px(64)} ${px(opts.legacy ? 32 : 64)}`;
-      el.style.backgroundPosition = `${px(-fx)} ${px(-fy)}`;
+      const sheet = `${px(64)} ${px(opts.legacy ? 32 : 64)}`;
+      const at = (x, y) => `${px(-x)} ${px(-y)}`;
+      if (layer) {
+        const [lx, ly] = uv(layer, side);
+        el.style.backgroundImage = `url("${opts.url}"), url("${opts.url}")`;
+        el.style.backgroundSize = `${sheet}, ${sheet}`;
+        el.style.backgroundPosition = `${at(lx, ly)}, ${at(fx, fy)}`;
+      } else {
+        el.style.backgroundImage = `url("${opts.url}")`;
+        el.style.backgroundSize = sheet;
+        el.style.backgroundPosition = at(fx, fy);
+      }
     } else if (grow === 1) {
       el.style.backgroundColor = opts.tint;
     }
@@ -101,9 +125,11 @@ const Figure = (() => {
         over = null;
       }
       if (skin.legacy && name !== 'head') over = null;
+      const layer = over && opts.url && !p.hat ? over : null;
       for (const side of ['front', 'back', 'right', 'left', 'top', 'bottom']) {
-        swing.append(face(base, side, opts, 1));
-        if (over && opts.url) {
+        if ((p.skip || []).includes(side)) continue;
+        swing.append(face(base, side, opts, 1, layer, (p.inset || {})[side]));
+        if (p.hat && over && opts.url) {
           const f = face(over, side, opts, p.grow);
           f.classList.add('over');
           swing.append(f);

@@ -292,3 +292,72 @@ def test_swap_stays_in_tier(tmp_path):
         e.swap(hard["iid"], easy_id)
     e.swap(hard["iid"], hard_id)
     assert s.instance(hard["iid"])["id"] == hard_id and cd.tier(s.instance(hard["iid"])) == "hard"
+
+
+def goal_engine(tmp_path, w, now, unlock):
+    e, s = engine(tmp_path, w, lambda: now[0])
+    (e.data / "goals.json").write_text(json.dumps([
+        {"id": "g1", "text": "Jump {n} times together", "metric": {"cat": "custom", "keys": ["minecraft:jump"]}, "target": 30,
+         "reward": [{"item": "minecraft:obsidian", "count": 10}], "unlock": "nether"},
+        {"id": "g2", "text": "Jump {n} times together", "metric": {"cat": "custom", "keys": ["minecraft:jump"]}, "target": 100,
+         "reward": [{"item": "minecraft:ender_eye", "count": 4}], "unlock": "end"}]))
+    e.unlock = unlock
+    return e, s
+
+
+def test_goal_opens_dimension_in_order_and_freezes_reward(tmp_path):
+    w = World(tmp_path)
+    now = [at(2026, 11, 11, 15)]
+    opened = []
+    e, s = goal_engine(tmp_path, w, now, opened.append)
+    e.tick()
+    w.set("u-a", jump=20)
+    w.set("u-b", jump=15)  # 35 together: goal 1 only
+    now[0] += 60
+    e.tick()
+    assert opened == ["nether"] and s.get("goals_done") == ["g1"] and s.get("unlocks_pending") == []
+    assert s.get("goal_rewards")["g1"]["reward"] == [{"item": "minecraft:obsidian", "count": 10}]
+    assert any("The Nether is now open" in t for t in w.sent if t.startswith("tellraw @a"))
+    st = e.goals_state()
+    assert st["current"]["id"] == "g2" and st["current"]["unlock"] == "end" and st["reached"][0]["id"] == "g1"
+    w.set("u-a", jump=200)
+    now[0] += 60
+    e.tick()
+    assert opened == ["nether", "end"]
+
+
+def test_goal_unlock_retried_until_it_works(tmp_path):
+    w = World(tmp_path)
+    now = [at(2026, 11, 11, 15)]
+    tries = []
+
+    def flaky(dim):
+        tries.append(dim)
+        if len(tries) < 3:
+            raise RuntimeError("server didn't answer")
+    e, s = goal_engine(tmp_path, w, now, flaky)
+    e.tick()
+    w.set("u-a", jump=40)
+    for _ in range(4):
+        now[0] += 60
+        e.tick()
+    assert tries == ["nether"] * 3 and s.get("unlocks_pending") == []
+
+
+def test_week_picks_one_hard_and_fills_old_weeks(tmp_path):
+    w = World(tmp_path)
+    now = [at(2026, 11, 11, 15)]
+    e, s = engine(tmp_path, w, lambda: now[0])
+    e.tick()  # this pool has no hard weeklies: 3 easy, nothing breaks
+    assert [cd.tier(i) for i in s.current("weekly", "2026-11-09")] == ["easy"] * 3
+    p = pools()
+    p["weekly"][0]["tier"] = p["weekly"][1]["tier"] = "hard"
+    (e.data / "challenges.json").write_text(json.dumps(p))
+    now[0] += 60
+    e.tick()  # the running week gets its hard one added
+    assert sorted(cd.tier(i) for i in s.current("weekly", "2026-11-09")) == ["easy"] * 3 + ["hard"]
+    e.reroll("weekly")
+    assert sorted(cd.tier(i) for i in s.current("weekly", "2026-11-09")) == ["easy"] * 3 + ["hard"]
+    hard = next(i for i in s.current("weekly", "2026-11-09") if cd.tier(i) == "hard")
+    with pytest.raises(cd.PoolError):
+        e.swap(hard["iid"], p["weekly"][4]["id"])  # hard only swaps for hard
