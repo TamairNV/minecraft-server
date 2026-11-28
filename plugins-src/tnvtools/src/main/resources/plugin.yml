@@ -4,9 +4,12 @@ main: uk.tamairnv.tnvtools.TNVTools
 api-version: "26.3"
 description: TNV SMP extras - AFK tracking and chunk loaders (mc.tamairnv.co.uk/guide).
 commands:
+  afk:
+    description: Go AFK now. Any real input brings you back.
+    usage: /afk
   tnvtools:
     description: TNVTools admin commands.
-    usage: /tnvtools ticktest <chunkX> <chunkZ> <speed> [control]
+    usage: /tnvtools afk <player>
     permission: tnvtools.admin
 permissions:
   tnvtools.admin:
