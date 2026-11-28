@@ -21,9 +21,11 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Input;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
@@ -38,8 +40,8 @@ import org.bukkit.event.player.PlayerQuitEvent;
 
 /**
  * Who is AFK, and for how long. A player is AFK after `afk.minutes` without real input (keys, camera, chat, commands,
- * blocks, interacting, attacking, inventory clicks), or right away with /afk. Being pushed by water or riding a
- * minecart is not input. AFK ticks per player are saved (lifetime, per world) to <world>/tnvtools/afk.json for the
+ * blocks, interacting, attacking, inventory clicks), or right away with /afk. Being pushed by water, riding a
+ * minecart, pressure plates and fishing-rod casts are not input. AFK ticks per player are saved (lifetime, per world) to <world>/tnvtools/afk.json for the
  * site, which takes them off play time on the hours leaderboards.
  */
 final class AfkTracker implements Listener {
@@ -50,6 +52,8 @@ final class AfkTracker implements Listener {
     private final Map<UUID, Long> lastActive = new ConcurrentHashMap<>();
     private final Map<UUID, Boolean> afk = new ConcurrentHashMap<>();
     private final Map<String, Long> ticks = new TreeMap<>();  // uuid -> AFK ticks; main thread only
+    /** afk.json was there but unreadable: don't overwrite it (that would wipe everyone's AFK time). */
+    private boolean loadFailed;
 
     AfkTracker(TNVTools plugin, Path worldFolder, int minutes) {
         this.plugin = plugin;
@@ -64,12 +68,14 @@ final class AfkTracker implements Listener {
             Map<String, Long> saved = GSON.fromJson(r, new TypeToken<Map<String, Long>>() {}.getType());
             if (saved != null) saved.forEach((k, v) -> { if (v != null && v > 0) ticks.put(k, v); });
         } catch (IOException | JsonParseException e) {
-            plugin.getLogger().warning("Couldn't read " + file + ", starting AFK counts from what's in memory: " + e.getMessage());
+            loadFailed = true;
+            plugin.getLogger().severe("Couldn't read " + file + ": AFK time isn't saved until it's fixed and the server restarts: " + e.getMessage());
         }
     }
 
     /** Write afk.json atomically (temp file + rename) so the site never reads half a file. */
     void save() {
+        if (loadFailed) return;
         try {
             Files.createDirectories(file.getParent());
             Path tmp = file.resolveSibling("afk.json.tmp");
@@ -150,8 +156,16 @@ final class AfkTracker implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlace(BlockPlaceEvent e) { active(e.getPlayer()); }
 
+    /**
+     * Interacting counts, except what AFK farms do on their own: being pushed onto a pressure plate or tripwire
+     * (PHYSICAL), and holding right-click with a fishing rod (the vanilla AFK fish farm re-casts by itself).
+     */
     @EventHandler(priority = EventPriority.MONITOR)
-    public void onInteract(PlayerInteractEvent e) { active(e.getPlayer()); }
+    public void onInteract(PlayerInteractEvent e) {
+        if (e.getAction() == Action.PHYSICAL) return;
+        if (e.getItem() != null && e.getItem().getType() == Material.FISHING_ROD) return;
+        active(e.getPlayer());
+    }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onAttack(EntityDamageByEntityEvent e) {

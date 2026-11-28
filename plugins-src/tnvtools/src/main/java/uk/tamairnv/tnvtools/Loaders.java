@@ -69,6 +69,8 @@ final class Loaders implements Listener {
     private final NamespacedKey tag, recipeKey;
     final int perPlayer, maxTotal, radius;
     private final List<Loader> loaders = new ArrayList<>();
+    /** loaders.json was there but unreadable: never overwrite it, and refuse new loaders until an admin fixes it. */
+    private boolean loadFailed;
     /** world name -> chunk key -> how many loaders cover it */
     private final Map<String, Map<Long, Integer>> covered = new HashMap<>();
 
@@ -129,11 +131,13 @@ final class Loaders implements Listener {
             List<Loader> saved = GSON.fromJson(r, new TypeToken<List<Loader>>() {}.getType());
             if (saved != null) saved.stream().filter(l -> l != null && l.world != null && l.owner != null).forEach(loaders::add);
         } catch (IOException | JsonParseException e) {
-            plugin.getLogger().severe("Couldn't read " + file + " (no loaders active until it's fixed): " + e.getMessage());
+            loadFailed = true;
+            plugin.getLogger().severe("Couldn't read " + file + ": no loaders active and the file won't be overwritten until it's fixed and the server restarts: " + e.getMessage());
         }
     }
 
     private void save() {
+        if (loadFailed) return;
         try {
             Files.createDirectories(file.getParent());
             Path tmp = file.resolveSibling("loaders.json.tmp");
@@ -250,6 +254,11 @@ final class Loaders implements Listener {
     public void onPlace(BlockPlaceEvent e) {
         if (!isLoaderItem(e.getItemInHand())) return;
         Player p = e.getPlayer();
+        if (loadFailed) {
+            e.setCancelled(true);
+            p.sendMessage(Component.text("Chunk loaders are switched off for a moment while an admin fixes something. Try again later.", NamedTextColor.RED));
+            return;
+        }
         if (owned(p.getUniqueId()).size() >= perPlayer) {
             e.setCancelled(true);
             p.sendMessage(Component.text("You already have " + perPlayer + " chunk loaders. Break one to move it (/loaders shows where they are).", NamedTextColor.RED));
