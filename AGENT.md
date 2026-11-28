@@ -6,7 +6,7 @@
 
 ## Purpose
 
-Paper Minecraft server run by Crafty Controller, plus a login-only website (mc.tamairnv.co.uk) with status, whitelist with 3D skins, BlueMap world map, client modpack and an admin area (console, backups, whitelist, world swap, server settings and borders, Nether/End lock, Chunky pre-generation). Currently a TEST WORLD on Paper 26.3 until 26.4 ships. Full details in README.md.
+Paper Minecraft server run by Crafty Controller, plus a login-only website (mc.tamairnv.co.uk) with status, whitelist with 3D skins, BlueMap world map, client modpack, a Guide page (/guide) and an admin area (console, backups, whitelist, world swap, server settings and borders, Nether/End lock, Chunky pre-generation). Currently a TEST WORLD on Paper 26.3 until 26.4 ships. Full details in README.md.
 
 ## Where it lives
 
@@ -37,6 +37,7 @@ Paper Minecraft server run by Crafty Controller, plus a login-only website (mc.t
 
 ## Data
 
+- Own plugins: DimLock (`plugins-src/dimlock`) and TNVTools (`plugins-src/tnvtools`: AFK + chunk loaders; data in `world/tnvtools/afk.json`, `loaders.json`, and `plugins/TNVTools/site.json` for /guide). Rebuild both against the new paper-api after a Paper update.
 - `crafty/` (config, servers, logs). World slots in crafty/servers/<id>/worlds/slots. Backups every 6 h, keeping 28, on /mnt/fpv2tb/minecraft-backups. `web-data/` (skins cache, modpack builds). Crafty DB crafty/config/db/crafty.sqlite.
 
 ## Secrets (names only, never values)
@@ -60,7 +61,7 @@ Paper Minecraft server run by Crafty Controller, plus a login-only website (mc.t
 - Crafty 4.11 scheduler crash: users with emails make refresh_gravatar lock the DB; blank emails on new Crafty users (default@example.com) or backups silently stop.
 - Crafty schedules need command=backup_server or they do nothing.
 - CoreProtect is off (no 26.3 release). DHSupport is a 0.15.0-SNAPSHOT build; replace with 0.15.0 when released.
-- nginx (web/nginx/default.conf) only lets GET/HEAD through, except /admin/api/ and /api/claim. A new player-facing POST route needs its own location block or it gets nginx's 403 (app tests don't go through nginx). Apply with `docker compose up -d --force-recreate proxy`.
+- nginx (web/nginx/default.conf) only lets GET/HEAD through, except /admin/api/, /api/claim and /api/claim-all. A new player-facing POST route needs its own location block or it gets nginx's 403 (app tests don't go through nginx). Apply with `docker compose up -d --force-recreate proxy`.
 - Files in web/app must be chmod 644 (app runs as uid 1000 and hashes every static file at startup).
 - Sharing over Tailscale must restrict autogroup:shared to 25565/24454, or a share reaches every 0.0.0.0 service.
 
@@ -100,3 +101,4 @@ Agents: add a dated line here at the end of every session, newest last, and trim
 - 2026-11-23: Minecraft.ttf digits looked smeared because the font is drawn on a 16-per-em pixel grid (64 of 1024 units), so its pixels are only square at 16 px multiples. Every heading-font size now uses a scaled copy (@font-face "Minecraft <pct>" with size-adjust, end of site.css; admin ones at the end of admin.css) that lands digits on 16 or 32 px; Pixelify sizes unchanged. Home title (.scene-title h1) is 2rem, 3rem from 960px wide (was clamp()). Checked in headless Chromium: blurred digit pixels 45% -> 0%. New heading-font sizes need their own entry.
 - 2026-11-23 (supersedes the font lines above): ALL heading-font text (--head: h1-h3, brand, splash, sign, badges, item counts, tooltips, admin big numbers) is now Minecraft.ttf, no unicode-range and no scaled per-size faces; body text is unchanged (system font). Its pixel grid is 16 per em with half-pixel details in every glyph, so heading-font sizes are 16/32/48 px only (cards and labels 1rem, h2 2rem, page h1 3rem / 2rem under 640px, home title 2rem / 3rem from 960px) and letter-spacing 0. Pixelify Sans stays only as the fallback for characters the font lacks (… ✔ · – — curly quotes ° ×). Weight is regular everywhere (font-synthesis:none). Checked in headless Chromium: 0% blurred pixels at every size.
 - 2026-11-23: heading-font letter-spacing is .0625em (one font grid cell: 1/2/3 px at 16/32/48 px, always whole pixels) on every var(--head) rule; Tamair wanted a bit more spacing. Any other value must stay a whole px at the size used.
+- 2026-11-28: TNVTools plugin (plugins-src/tnvtools, jar in server plugins/): AFK tracking (/afk, grey [AFK] tab name, world/tnvtools/afk.json) and chunk loaders (crafted lodestone, 3×3 chunks, 2 per player / 20 total, crops random-ticked by the plugin, /loaders). Site: hours leaderboards/hall of fame/Never logs off use active hours (custom:tnv:active_play_time), profile shows AFK hours, Claim all button (POST /api/claim-all + nginx block), Guide page /guide (in the nav) with a 3D loader. Tested from the console only (no player client): Tamair still to test in game — AFK after 5 min / water stream / camera, crafting, place limit, someone else breaking it, creeper/piston. Rollback: minecraft-web:rollback-20261128 (before guide) / rollback-20261128b (before launch), ~/backups/minecraft_20261128-*.tgz (no crafty/), remove plugins/TNVTools-1.0.0.jar + restart. BlueMap logs 'User limit of inotify watches reached' since the 2026-11-27 reboot (fs.inotify.max_user_watches 65536; needs sudo to raise) — map may not auto-update.
