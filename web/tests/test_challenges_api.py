@@ -246,3 +246,19 @@ def test_icon_route(tmp_path):
     assert r.status_code == 200 and r.headers["content-type"] == "image/png" and "max-age" in r.headers["cache-control"]
     assert t.get("/api/icon/stone.png", headers=HEAD).status_code == 404
     assert t.get("/api/icon/diamond.png").status_code == 401
+
+
+def test_claim_all_over_http(tmp_path):
+    c, engine, server, sent = client(tmp_path)
+    assert c.post("/api/claim-all", headers={**HEAD, "Origin": "https://evil.example"}).status_code == 403
+    r = c.post("/api/claim-all", headers=HEAD)
+    assert r.status_code == 400 and r.json()["detail"] == "Nothing to claim right now."
+    d = c.get("/api/challenges", headers=HEAD).json()
+    for card in d["daily"][:2]:
+        pg.record_completions(engine.store, card["iid"], {"u-a": 10 ** 9}, 1, NOW, {})
+    client.clock[0] = NOW + 60
+    r = c.post("/api/claim-all", headers=HEAD)
+    assert r.status_code == 200
+    body = r.json()
+    assert len(body["claimed"]) == 2 and body["failed"] is None and body["name"] == "Alex"
+    assert len([s for s in sent if s.startswith("give Alex ")]) >= 2

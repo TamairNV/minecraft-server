@@ -333,3 +333,72 @@ def test_goal_reward_claimable_by_everyone_once(tmp_path):
     assert [c["key"] for c in claims.claimable("u-alex", far + 10)] == []
     assert [c["key"] for c in claims.claimable("u-bea", far + 10)] == ["goal:g1"]
     assert claims.goal_reward("goal:g1") == [{"item": "minecraft:obsidian", "count": 10}]
+
+
+class PickyGame(Game):
+    """Refuses to give one item, like the game does with an unknown item."""
+
+    def __init__(self, refuse, **kw):
+        super().__init__(**kw)
+        self.refuse = refuse
+
+    def query(self, command, pattern, timeout=3.0):
+        if command.startswith("give ") and self.refuse in command:
+            with self.lock:
+                self.sent.append(command)
+            return pattern.search(f"[12:00:00] [Server thread/INFO]: System chat: Unknown item '{self.refuse}'")
+        return super().query(command, pattern, timeout)
+
+
+def setup_many(tmp_path, game):
+    """Alex has a weekly, two dailies and a community goal to claim."""
+    claims, d1 = setup_claims(tmp_path, game)
+    store = claims.store
+    w1 = store.add_instance("weekly", "2026-11-09", {"id": "w1", "text": "Mine {n}", "target": 1,
+                                                    "metric": {"cat": "custom", "keys": ["minecraft:jump"]},
+                                                    "reward": [{"item": "minecraft:dirt", "count": 1}]})
+    d2 = store.add_instance("daily", "2026-11-11", {"id": "d2", "text": "Walk {n}", "target": 1,
+                                                   "metric": {"cat": "custom", "keys": ["minecraft:jump"]},
+                                                   "reward": [{"item": "minecraft:diamond", "count": 2}]})
+    for iid in (w1, d2):
+        pg.record_completions(store, iid, {"u-alex": 5}, 1, DAY + 10, {})
+    store.put("goals_done", ["g1"])
+    store.put("goal_rewards", {"g1": {"text": "Mine together", "reward": [{"item": "minecraft:oak_log", "count": 1}]}})
+    return claims, d1, w1, d2
+
+
+def test_claim_all_claims_everything(tmp_path):
+    game = Game()
+    claims, d1, w1, d2 = setup_many(tmp_path, game)
+    r = claims.claim_all("alex@example.com", DAY + 60)
+    assert len(r["claimed"]) == 4 and r["failed"] is None and r["name"] == "Alex"
+    assert claims.claimable("u-alex", DAY + 120) == []
+    assert len([a for a in claims.audited if a[1] == "claim"]) == 4
+
+
+def test_claim_all_order(tmp_path):
+    claims, d1, w1, d2 = setup_many(tmp_path, Game())
+    r = claims.claim_all("alex@example.com", DAY + 60)
+    assert [c["key"] for c in r["claimed"]] == [f"{d1}:reward", f"{d2}:reward", f"{w1}:reward", "goal:g1"]
+
+
+def test_claim_all_stops_at_failure(tmp_path):
+    game = PickyGame("minecraft:diamond")
+    claims, d1, w1, d2 = setup_many(tmp_path, game)
+    r = claims.claim_all("alex@example.com", DAY + 60)
+    assert [c["key"] for c in r["claimed"]] == [f"{d1}:reward"]
+    assert r["failed"]["key"] == f"{d2}:reward" and "wouldn't give" in r["failed"]["error"]
+    assert {c["key"] for c in claims.claimable("u-alex", DAY + 120)} == {f"{d2}:reward", f"{w1}:reward", "goal:g1"}
+
+
+def test_claim_all_nothing(tmp_path):
+    claims, iid = setup_claims(tmp_path, Game())
+    claims.claim("alex@example.com", f"{iid}:reward", DAY + 60)
+    with pytest.raises(rw.ClaimError, match="Nothing to claim right now."):
+        claims.claim_all("alex@example.com", DAY + 120)
+
+
+def test_claim_all_not_linked(tmp_path):
+    claims, iid = setup_claims(tmp_path, Game())
+    with pytest.raises(rw.ClaimError, match="isn't linked"):
+        claims.claim_all("nobody@example.com", DAY + 60)

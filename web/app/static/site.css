@@ -300,3 +300,5 @@ h3{font-size:1rem}
 .g-afk{color:#aaa;font-family:var(--head);font-size:1rem;letter-spacing:.0625em}
 .guide code{background:var(--earth);padding:.05rem .35rem;border:1px solid var(--line)}
 @media (prefers-reduced-motion:reduce){.g-stage{cursor:default}}
+.claimbox .claim-all{justify-self:start}
+.claimbox .claim-all[hidden]{display:none}

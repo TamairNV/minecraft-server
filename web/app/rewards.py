@@ -142,18 +142,47 @@ class Claims:
         g = self.store.get("goal_rewards", {}).get(key[5:])
         return (g or {}).get("reward") or None
 
-    def claim(self, email: str, key: str, now: float) -> dict:
+    def _player(self, email: str) -> dict:
         player = self.links.player_for(email)
         if not player:
             raise ClaimError("Your login isn't linked to a Minecraft name yet. Ask Tamair to link it.")
-        name, uuid = player["name"], player["uuid"]
-        if not NAME_RE.fullmatch(name):
+        if not NAME_RE.fullmatch(player["name"]):
             raise ClaimError("Your Minecraft name looks wrong. Ask Tamair.")
+        return player
+
+    def _slow_down(self, uuid: str, now: float) -> None:
         with self._lock:
             last = self._recent.get(uuid)
             if last is not None and abs(now - last) < RATE_SECONDS:
                 raise ClaimError("Give it a moment, then try again.")
             self._recent[uuid] = now
+
+    def claim(self, email: str, key: str, now: float) -> dict:
+        player = self._player(email)
+        self._slow_down(player["uuid"], now)
+        return self._claim_one(email, player, key, now)
+
+    def claim_all(self, email: str, now: float) -> dict:
+        """Claim every waiting reward, soonest to expire first (community goals last). Stops at the first failure;
+        what was given stays given and the rest stays claimable."""
+        player = self._player(email)
+        waiting = sorted(self.claimable(player["uuid"], now), key=lambda c: (c["expires"] is None, c["expires"] or 0, c["key"]))
+        if not waiting:
+            raise ClaimError("Nothing to claim right now.")
+        self._slow_down(player["uuid"], now)
+        claimed, failed, name = [], None, player["name"]
+        for c in waiting:
+            try:
+                r = self._claim_one(email, player, c["key"], now)
+            except ClaimError as e:
+                failed = {"key": c["key"], "error": str(e)}
+                break
+            name = r["name"]
+            claimed.append({"key": c["key"], "given": r["given"]})
+        return {"claimed": claimed, "failed": failed, "name": name}
+
+    def _claim_one(self, email: str, player: dict, key: str, now: float) -> dict:
+        name, uuid = player["name"], player["uuid"]
         wanted = next((c for c in self.claimable(uuid, now) if c["key"] == key), None)
         if wanted is None:
             raise ClaimError("There's nothing to claim there (already claimed, expired or not finished).")

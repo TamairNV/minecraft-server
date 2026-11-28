@@ -1,4 +1,4 @@
-"""Player-facing challenge routes: /api/challenges (what's on, everyone's progress, my rewards) and /api/claim."""
+"""Player-facing challenge routes: /api/challenges (what's on, everyone's progress, my rewards), /api/claim and /api/claim-all."""
 import threading
 import time
 
@@ -91,6 +91,15 @@ def build(engine, claims, clock=time.time, online=lambda: None, icons=None, guid
     def claim(body: Claim, user: AccessUser = Depends(current_user)):
         try:
             result = claims.claim(user.email, body.key, clock())
+        except ClaimError as e:
+            raise HTTPException(400, str(e)) from None
+        return {"ok": True, **result}
+
+    @router.post("/claim-all", dependencies=[Depends(same_origin)])
+    def claim_all(user: AccessUser = Depends(current_user)):
+        """Every waiting reward in one go; stops at the first that fails (`failed` says which and why)."""
+        try:
+            result = claims.claim_all(user.email, clock())
         except ClaimError as e:
             raise HTTPException(400, str(e)) from None
         return {"ok": True, **result}

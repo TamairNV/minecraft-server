@@ -44,6 +44,26 @@ async function claim(key, btn) {
   }
 }
 
+async function claimAll(btn) {
+  btn.disabled = true;
+  btn.classList.add('is-busy');
+  try {
+    const res = await fetch('/api/claim-all', { method: 'POST' });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(typeof d.detail === 'string' ? d.detail : "That didn't work.");
+    const items = itemsText(d.claimed.flatMap((c) => c.given));
+    const n = d.claimed.length;
+    if (d.failed) toast(n ? `Claimed ${n} (${items}), then: ${d.failed.error}` : d.failed.error);
+    else toast(`Claimed ${n} reward${n === 1 ? '' : 's'}: ${items}. Check your inventory!`, true);
+    await refresh(true);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = data && data.me.online === false;
+    btn.classList.remove('is-busy');
+  }
+}
+
 function claimButton(key, label) {
   const b = el('button', 'btn primary', label || 'Claim');
   b.type = 'button';
@@ -99,6 +119,11 @@ function renderClaims(me) {
     hint.hidden = me.online !== false;
     hint.textContent = `You're not in the game right now. Join the server as ${me.name} to claim.`;
   }
+  const all = $('claim-all');
+  all.hidden = me.claimable.length < 2;
+  all.textContent = `Claim all (${me.claimable.length})`;
+  all.disabled = me.online === false;
+  all.title = me.online === false ? `Join the server as ${me.name} to claim` : '';
   $('claims').replaceChildren(...me.claimable.map((c) => {
     const li = el('li');
     const txt = el('div');
@@ -201,6 +226,7 @@ function tickCountdowns() {
   setText($('week-ends'), left(data.ends.week));
 }
 
+$('claim-all').addEventListener('click', (e) => claimAll(e.currentTarget));
 refresh();
 setInterval(refresh, 30000);
 setInterval(tickCountdowns, 30000);
