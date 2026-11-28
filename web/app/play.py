@@ -16,7 +16,7 @@ class Claim(BaseModel):
     key: str
 
 
-def build(engine, claims, clock=time.time, online=lambda: None, icons=None) -> APIRouter:
+def build(engine, claims, clock=time.time, online=lambda: None, icons=None, guide=None) -> APIRouter:
     """online() -> set of lower-case names in game, or None when it can't tell (the button then stays enabled)."""
     router = APIRouter(prefix="/api", dependencies=[Depends(current_user)])
     cache = {"at": 0.0, "value": None}
@@ -101,6 +101,20 @@ def build(engine, claims, clock=time.time, online=lambda: None, icons=None) -> A
         if png is None:
             raise HTTPException(404, "No picture for that item.")
         return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+
+    @router.get("/texture/block/{name}.png")
+    def texture(name: str):
+        png = icons.texture(name) if icons else None
+        if png is None:
+            raise HTTPException(404, "No such texture.")
+        return Response(png, media_type="image/png", headers={"Cache-Control": "private, max-age=86400"})
+
+    @router.get("/guide")
+    def guide_facts():
+        """Chunk loader recipe and limits, AFK minutes: what the /guide page shows (from the TNVTools plugin)."""
+        if guide is None:
+            raise HTTPException(404, "No guide.")
+        return guide()
 
     def invalidate():
         with cache_lock:

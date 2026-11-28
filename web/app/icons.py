@@ -19,6 +19,7 @@ FALLBACK = ("item/{}", "block/{}", "block/{}_front", "block/{}_side", "block/{}_
 FLAT_PARENTS = {"item/generated", "item/handheld", "item/handheld_rod", "builtin/generated"}
 SIZE = 128
 MAX_CACHED = 2000
+TEXTURES = {"lodestone_top", "lodestone_side"}  # raw block textures the /guide page may fetch
 
 
 def _path(ref: str) -> str:
@@ -53,6 +54,27 @@ class Icons:
         with self._lock:
             if len(self._cache) < MAX_CACHED:
                 self._cache[item] = found
+        return found
+
+    def texture(self, name: str) -> bytes | None:
+        """A raw block texture (first frame) for the /guide 3D model; only names in TEXTURES."""
+        if name not in TEXTURES:
+            return None
+        key = ("texture", name)
+        with self._lock:
+            if key in self._cache:
+                return self._cache[key]
+        jar = self._jar()
+        found = None
+        if jar:
+            try:
+                with zipfile.ZipFile(jar) as z:
+                    im = _texture(z, set(z.namelist()), f"block/{name}")
+                    found = _png(im) if im else None
+            except (OSError, zipfile.BadZipFile, ValueError, KeyError):
+                return None
+        with self._lock:
+            self._cache[key] = found
         return found
 
 

@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from . import admin, modpack, play, slp, stats
+from . import admin, guide, modpack, play, slp, stats
 from . import progress as pg
 from . import rewards
 from .autotune import AutoTune
@@ -207,7 +207,7 @@ def online_names():
     return value
 
 
-app.include_router(play.build(engine, claims, online=online_names, icons=Icons(SERVER)))
+app.include_router(play.build(engine, claims, online=online_names, icons=Icons(SERVER), guide=lambda: guide.guide_info(SERVER)))
 
 
 @app.get("/healthz")
@@ -266,6 +266,11 @@ def challenges_page(request: Request, user: AccessUser = Depends(current_user)):
 @app.get("/world")
 def world_page(request: Request, user: AccessUser = Depends(current_user)):
     return page(request, user, "world.html", "world")
+
+
+@app.get("/guide")
+def guide_page(request: Request, user: AccessUser = Depends(current_user)):
+    return page(request, user, "guide.html", "guide")
 
 
 @app.get("/mods")
