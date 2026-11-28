@@ -238,7 +238,7 @@ function openPlayer(uuid) {
   setText($('pd-name'), p.name);
   setText($('pd-status'), `${statusText(p)}${p.op ? ' · Operator' : ''}`);
   const rows = p.played ? [
-    ['Hours played', fmt(p.stats.hours)], ['Blocks mined', fmt(p.stats.mined)], ['Travelled', `${fmt(p.stats.km)} km`],
+    ['Hours played', p.stats.afk_hours > 0 ? `${fmt(p.stats.hours)} (${fmt(p.stats.afk_hours)} h AFK)` : fmt(p.stats.hours)], ['Blocks mined', fmt(p.stats.mined)], ['Travelled', `${fmt(p.stats.km)} km`],
     ['Mobs defeated', fmt(p.stats.mob_kills)], ['Players defeated', fmt(p.stats.player_kills)], ['Deaths', fmt(p.stats.deaths)],
   ] : [];
   $('pd-stats').replaceChildren(...rows.flatMap(([k, v]) => {

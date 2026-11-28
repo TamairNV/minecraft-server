@@ -33,5 +33,5 @@ def test_merge_lists_everyone_online_first():
 
 
 def test_awards_skip_zero_scores():
-    played = [{"uuid": "a", "name": "A", "hours": 2.0, "mined": 0, "km": 0, "mob_kills": 0, "deaths": 1, "player_kills": 0}]
+    played = [{"uuid": "a", "name": "A", "hours": 2.0, "active_hours": 2.0, "mined": 0, "km": 0, "mob_kills": 0, "deaths": 1, "player_kills": 0}]
     assert {x["title"] for x in stats.awards(played)} == {"Never logs off", "Professional faller"}

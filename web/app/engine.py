@@ -34,7 +34,7 @@ DIST = ["minecraft:walk_one_cm", "minecraft:sprint_one_cm", "minecraft:crouch_on
         "minecraft:nautilus_one_cm"]
 # Weekly leaderboards: metric and the divisor that turns the raw stat into the unit shown.
 BOARDS = {
-    "hours": ({"cat": "custom", "keys": ["minecraft:play_time"]}, 72000),
+    "hours": ({"cat": "custom", "keys": ["tnv:active_play_time"]}, 72000),  # AFK time doesn't count
     "mined": ({"cat": "mined", "keys": ["*"]}, 1),
     "km": ({"cat": "custom", "keys": DIST}, 100000),
     "mob_kills": ({"cat": "custom", "keys": ["minecraft:mob_kills"]}, 1),

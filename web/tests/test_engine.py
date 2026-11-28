@@ -361,3 +361,16 @@ def test_week_picks_one_hard_and_fills_old_weeks(tmp_path):
     hard = next(i for i in s.current("weekly", "2026-11-09") if cd.tier(i) == "hard")
     with pytest.raises(cd.PoolError):
         e.swap(hard["iid"], p["weekly"][4]["id"])  # hard only swaps for hard
+
+
+def test_hours_board_uses_active(tmp_path):
+    w = World(tmp_path)
+    now = [at(2026, 11, 11, 15)]
+    e, s = engine(tmp_path, w, lambda: now[0])
+    e.tick()
+    w.set("u-a", play_time=10 * 72000)  # Alex: 10 h, 8 of them AFK
+    w.set("u-b", play_time=5 * 72000)
+    (w.server / "world" / "tnvtools").mkdir()
+    (w.server / "world" / "tnvtools" / "afk.json").write_text(json.dumps({"u-a": 8 * 72000}))
+    b = e.week_boards()
+    assert [(r["name"], r["value"]) for r in b["hours"]] == [("Bea", 5.0), ("Alex", 2.0)]

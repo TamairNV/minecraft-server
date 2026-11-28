@@ -3,6 +3,8 @@ import json
 from fnmatch import fnmatchcase
 from pathlib import Path
 
+from . import progress as pg
+
 DISTANCE = ("walk", "sprint", "crouch", "swim", "fly", "aviate", "boat", "horse", "minecart", "pig", "strider", "climb", "fall", "walk_on_water", "walk_under_water", "happy_ghast")
 
 
@@ -24,17 +26,20 @@ def _flat(path: Path) -> dict:
     return out
 
 
-def player(path: Path, known: dict, mark: dict | None = None) -> dict:
-    """One player's numbers, counted since `mark` (their flat totals at the season start) when given."""
-    flat = _flat(path)
+def player(path: Path, known: dict, mark: dict | None = None, afk_ticks: int = 0) -> dict:
+    """One player's numbers, counted since `mark` (their flat totals at the season start) when given.
+    `afk_ticks` (TNVTools) is taken off play time for active_hours; hours stays the game's total."""
+    flat = pg.add_active(_flat(path), afk_ticks)
     if mark:
-        flat = {k: max(0, n - mark.get(k, 0)) for k, n in flat.items()}
+        flat = pg.delta(flat, mark)
     get = lambda k: flat.get("custom:minecraft:" + k, 0)
     uuid = path.stem
     return {
         "uuid": uuid,
         "name": known.get(uuid, uuid[:8]),
         "hours": round(get("play_time") / 72000, 1),
+        "active_hours": round(flat.get(pg.ACTIVE_KEY, 0) / 72000, 1),
+        "afk_hours": round(max(0, get("play_time") - flat.get(pg.ACTIVE_KEY, 0)) / 72000, 1),
         "deaths": get("deaths"),
         "mob_kills": get("mob_kills"),
         "player_kills": get("player_kills"),
@@ -48,10 +53,11 @@ def player(path: Path, known: dict, mark: dict | None = None) -> dict:
 def collect(server: Path, world: str = "world", mark: dict | None = None) -> list:
     """Everyone's stats, since the season mark if given. Also fills in fun facts and season awards' raw numbers."""
     known = names(server)
+    afk = pg.read_afk(server, world)
     players = []
     for path in sorted((server / world / "players" / "stats").glob("*.json")):
         try:
-            players.append(player(path, known, (mark or {}).get(path.stem) if mark is not None else None))
+            players.append(player(path, known, (mark or {}).get(path.stem) if mark is not None else None, afk.get(path.stem, 0)))
         except (OSError, ValueError, AttributeError, TypeError):
             continue
     for p in players:
@@ -73,7 +79,7 @@ def world_bytes(server: Path, world: str = "world") -> int:
 
 
 AWARDS = (
-    ("hours", "Never logs off", "{} hours in the world"),
+    ("active_hours", "Never logs off", "{} hours in the world"),
     ("mined", "Human excavator", "{} blocks mined"),
     ("km", "Has seen things", "{} km travelled"),
     ("mob_kills", "Mobs fear them", "{} mobs defeated"),

@@ -13,6 +13,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 LONDON = ZoneInfo("Europe/London")
+PLAY_KEY = "custom:minecraft:play_time"
+ACTIVE_KEY = "custom:tnv:active_play_time"  # play time minus AFK time (TNVTools), for the hours leaderboards
 CATEGORIES = ("custom", "mined", "crafted", "used", "broken", "picked_up", "dropped", "killed", "killed_by")
 
 SCHEMA = """
@@ -42,12 +44,31 @@ def flatten(raw: dict) -> dict:
     return out
 
 
+def read_afk(server: Path, world: str = "world") -> dict:
+    """uuid -> AFK ticks, from the TNVTools plugin's <world>/tnvtools/afk.json; {} when missing or unreadable."""
+    try:
+        raw = json.loads((server / world / "tnvtools" / "afk.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {u: n for u, n in raw.items() if isinstance(n, int) and not isinstance(n, bool) and n > 0}
+
+
+def add_active(flat: dict, afk_ticks: int) -> dict:
+    """Adds ACTIVE_KEY (play time minus AFK time, never below 0) when the player has a play time."""
+    if PLAY_KEY in flat:
+        flat[ACTIVE_KEY] = max(0, flat[PLAY_KEY] - afk_ticks)
+    return flat
+
+
 def read_totals(server: Path, world: str = "world", failed: list | None = None) -> dict:
-    """uuid -> flat totals. Unreadable files (e.g. half written by a save) are skipped and listed in `failed`."""
+    """uuid -> flat totals, plus ACTIVE_KEY. Unreadable files (e.g. half written by a save) are skipped and listed in `failed`."""
     out = {}
+    afk = read_afk(server, world)
     for path in sorted((server / world / "players" / "stats").glob("*.json")):
         try:
-            out[path.stem] = flatten(json.loads(path.read_text()))
+            out[path.stem] = add_active(flatten(json.loads(path.read_text())), afk.get(path.stem, 0))
         except (OSError, ValueError, AttributeError, TypeError):
             if failed is not None:
                 failed.append(path.stem)
@@ -88,6 +109,9 @@ def describe(entry: dict) -> str:
 
 def delta(now: dict, mark: dict | None) -> dict:
     mark = mark or {}
+    if mark and ACTIVE_KEY not in mark:
+        # Marks saved before AFK tracking existed: nobody was AFK yet, so active time then = play time then.
+        mark = {**mark, ACTIVE_KEY: mark.get(PLAY_KEY, 0)}
     return {k: max(0, n - mark.get(k, 0)) for k, n in now.items()}
 
 

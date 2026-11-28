@@ -81,3 +81,50 @@ def test_scale_and_describe_use_game_units():
     assert pg.describe({"text": "Walk {n} blocks", "metric": walk, "target": 300000}) == "Walk 3,000 blocks"
     assert pg.describe({"text": "Play for {n} hours", "metric": play, "target": 720000}) == "Play for 10 hours"
     assert pg.shown(walk, 12345) == 123 and pg.shown(play, 108000) == 1.5
+
+
+def stats_file(server, uuid, play_time):
+    d = server / "world" / "players" / "stats"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{uuid}.json").write_text(json.dumps({"stats": {"minecraft:custom": {"minecraft:play_time": play_time}}}))
+
+
+def afk_file(server, text):
+    d = server / "world" / "tnvtools"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "afk.json").write_text(text)
+
+
+def test_active_time_subtracts_afk(tmp_path):
+    stats_file(tmp_path, "u1", 144000)
+    afk_file(tmp_path, json.dumps({"u1": 72000}))
+    assert pg.read_totals(tmp_path)["u1"][pg.ACTIVE_KEY] == 72000
+
+
+def test_active_time_no_afk_file(tmp_path):
+    stats_file(tmp_path, "u1", 144000)
+    assert pg.read_totals(tmp_path)["u1"][pg.ACTIVE_KEY] == 144000
+
+
+def test_active_never_negative(tmp_path):
+    stats_file(tmp_path, "u1", 100)
+    afk_file(tmp_path, json.dumps({"u1": 999999}))
+    assert pg.read_totals(tmp_path)["u1"][pg.ACTIVE_KEY] == 0
+
+
+def test_bad_afk_json(tmp_path):
+    stats_file(tmp_path, "u1", 144000)
+    for bad in ("{oops", "[1, 2]", json.dumps({"u1": "lots"})):
+        afk_file(tmp_path, bad)
+        assert pg.read_totals(tmp_path)["u1"][pg.ACTIVE_KEY] == 144000
+
+
+def test_old_mark_uses_play_time():
+    now = {"custom:minecraft:play_time": 100, pg.ACTIVE_KEY: 90}
+    mark = {"custom:minecraft:play_time": 60}
+    assert pg.delta(now, mark)[pg.ACTIVE_KEY] == 30
+    assert pg.delta(now, None)[pg.ACTIVE_KEY] == 90  # a brand-new player: everything counts
+
+
+def test_active_scales_to_hours():
+    assert pg.scale({"cat": "custom", "keys": ["tnv:active_play_time"]}) == 72000
