@@ -71,6 +71,14 @@ Date: 2026-11-28. Status: draft, waiting for Tamair's approval.
 - **Commands:** `/loaders` lists your loaders with coordinates; admins: `/loaders all`, `/loaders remove <id>` (drops nothing, frees the slot).
 - **Load:** 20 loaders × 9 chunks = 180 chunks at most. The server has 14 cores; spark is installed to check tick time after launch.
 
+### 4. Guide page on the website (Tamair, 2026-11-28)
+
+- New page `/guide` ("Server features"), same look as the other pages (base.html, Minecraft heading font at 16/32/48 px, .0625em spacing). Sections: Chunk loaders, AFK, Claim all.
+- **Loader model:** a 3D lodestone made with CSS 3D transforms (like figure.js does skins), textured with `lodestone_top` / `lodestone_side` from the client jar, pixelated. It turns slowly on its own and can be dragged to spin; it stays still with reduced motion. A dashed outline of the 3×3 chunk area underneath shows what it covers. New route `/api/texture/block/<name>.png`, limited to a short list of allowed names, read from the same jar as icons.py.
+- **Recipe:** a 3×3 crafting grid built from the existing `/api/icon/<item>.png` slots (obsidian, diamond, ender pearl) with an arrow to the Chunk Loader, read from the plugin's settings so the page can't disagree with the game.
+- **Text:** what loaders do and don't do (crops yes, natural mob spawns no), the limits, `/loaders`; how AFK works, what counts as input, that AFK time doesn't count on the hours boards; Claim all in one line.
+- **When it goes live:** the page is built first, so Tamair can look at it at /guide, but it only gets a nav link once the plugin is live. My call, so players aren't told about things that aren't in the game yet.
+
 ## Left to the builder
 
 - Package layout, config file format, exact recipe class names, how the tab prefix is set (Adventure `playerListName`).
