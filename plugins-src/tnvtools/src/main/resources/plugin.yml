@@ -1,0 +1,13 @@
+name: TNVTools
+version: ${project.version}
+main: uk.tamairnv.tnvtools.TNVTools
+api-version: "26.3"
+description: TNV SMP extras - AFK tracking and chunk loaders (mc.tamairnv.co.uk/guide).
+commands:
+  tnvtools:
+    description: TNVTools admin commands.
+    usage: /tnvtools ticktest <chunkX> <chunkZ> <speed> [control]
+    permission: tnvtools.admin
+permissions:
+  tnvtools.admin:
+    default: op

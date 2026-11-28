@@ -1,0 +1,7 @@
+# TNVTools settings. The site reads the live values from site.json.
+afk:
+  minutes: 5
+loaders:
+  per-player: 2
+  max-total: 20
+  radius: 1
