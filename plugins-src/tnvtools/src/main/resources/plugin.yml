@@ -7,6 +7,9 @@ commands:
   afk:
     description: Go AFK now. Any real input brings you back.
     usage: /afk
+  loaders:
+    description: List your chunk loaders (admins - all, remove <id>).
+    usage: /loaders [all | remove <id>]
   tnvtools:
     description: TNVTools admin commands.
     usage: /tnvtools afk <player>
