@@ -32,3 +32,18 @@ def test_varint():
     assert varint(0) == b"\x00"
     assert varint(300) == b"\xac\x02"
     assert varint(-1 & 0xFFFFFFFF) == b"\xff\xff\xff\xff\x0f"
+
+
+def test_never_logs_off_uses_active(tmp_path):
+    import json as _j
+    d = tmp_path / "world" / "players" / "stats"
+    d.mkdir(parents=True)
+    for u, pt in (("a", 10 * 72000), ("b", 5 * 72000)):
+        (d / f"{u}.json").write_text(_j.dumps({"stats": {"minecraft:custom": {"minecraft:play_time": pt}}}))
+    (tmp_path / "usercache.json").write_text(_j.dumps([{"uuid": "a", "name": "Alex"}, {"uuid": "b", "name": "Bea"}]))
+    (tmp_path / "world" / "tnvtools").mkdir()
+    (tmp_path / "world" / "tnvtools" / "afk.json").write_text(_j.dumps({"a": 8 * 72000}))
+    played = {p["name"]: p for p in stats.collect(tmp_path)}
+    assert played["Alex"]["hours"] == 10.0 and played["Alex"]["afk_hours"] == 8.0 and played["Alex"]["active_hours"] == 2.0
+    got = {a["title"]: a for a in stats.awards(list(played.values()))}
+    assert got["Never logs off"]["name"] == "Bea"

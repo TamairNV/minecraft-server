@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Server features · TNV SMP{% endblock %}
+{% block body %}
+<main class="under page guide">
+  <div class="page-head">
+    <h1>Server features</h1>
+    <p class="muted">Things this server adds on top of normal Minecraft. They all work without mods.</p>
+  </div>
+
+  <section class="card g-sec" aria-labelledby="loader-h">
+    <h2 id="loader-h">Chunk loaders</h2>
+    <div class="g-loader">
+      <figure class="g-model">
+        <div class="g-stage" id="stage" tabindex="0" role="img" aria-label="A Chunk Loader: a lodestone block. Drag to spin it.">
+          <div class="g-cube" id="cube">
+            <span class="f top"></span><span class="f bottom"></span>
+            <span class="f front"></span><span class="f back"></span>
+            <span class="f left"></span><span class="f right"></span>
+          </div>
+        </div>
+        <div class="g-chunks" aria-hidden="true" id="chunks"></div>
+        <figcaption class="muted">Drag to spin. The squares are the <span data-area>3×3</span> chunks it keeps running.</figcaption>
+      </figure>
+      <div class="g-text">
+        <p>A Chunk Loader keeps the <strong><span data-area>3×3</span> chunks</strong> around it running while nobody is there: the chunk it sits in and the ones next to it. Your farms keep working while you're off exploring or logged off.</p>
+        <h3>Crafting it</h3>
+        <div class="g-recipe">
+          <div class="g-grid" id="recipe" aria-label="Crafting recipe"></div>
+          <span class="g-arrow" aria-hidden="true">→</span>
+          <span class="slot g-result" tabindex="0" role="img" aria-label="Chunk Loader">
+            <img src="/api/icon/lodestone.png" alt="">
+            <span class="mc-tip" aria-hidden="true"><span class="name loader">Chunk Loader</span><span class="lore">Keeps a 3×3 chunk area running.</span></span>
+          </span>
+        </div>
+        <p class="muted">Obsidian in the corners, diamonds on the sides, an ender pearl in the middle. It's in your recipe book.</p>
+        <h3>What keeps working</h3>
+        <ul class="g-list">
+          <li class="yes">Crops, saplings, sugar cane and bamboo keep growing</li>
+          <li class="yes">Redstone, hoppers, furnaces and minecarts</li>
+          <li class="yes">Villagers, animals and iron farms</li>
+          <li class="no">Mobs don't spawn naturally without a player nearby, so mob farms that need natural spawns still need you there</li>
+        </ul>
+        <h3>The rules</h3>
+        <ul class="g-list plain">
+          <li>Up to <strong data-per>2</strong> loaders each, <span data-max>20</span> on the whole server.</li>
+          <li>Only you (or an admin) can break yours. It drops back as a Chunk Loader, so you can move it.</li>
+          <li>Explosions and pistons can't destroy or move it.</li>
+          <li>Type <code>/loaders</code> in game to see where yours are.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="card g-sec" aria-labelledby="afk-h">
+    <h2 id="afk-h">Going AFK</h2>
+    <p>You can stand at a farm as long as you like. Nobody gets kicked. After <strong><span data-afk>5</span> minutes</strong> without doing anything you're marked AFK: your name goes grey with <span class="g-afk">[AFK]</span> in the player list, and that time doesn't count on the hours leaderboards.</p>
+    <ul class="g-list plain">
+      <li>Moving, jumping, turning the camera, chatting, mining, placing or opening your inventory counts as being back.</li>
+      <li>Being pushed by water, riding a minecart, stepping on pressure plates or holding right-click with a fishing rod doesn't, so AFK fish farms and anti-AFK machines still count as AFK.</li>
+      <li>Type <code>/afk</code> to go AFK straight away.</li>
+      <li>Challenges that ask you to play for a number of hours still count all your time.</li>
+    </ul>
+  </section>
+
+  <section class="card g-sec" aria-labelledby="claim-h">
+    <h2 id="claim-h">Claim all</h2>
+    <p>When you have more than one reward waiting on the <a href="/challenges">Challenges</a> page, <strong>Claim all</strong> hands them all over in one go. Anything that doesn't fit in your inventory drops at your feet.</p>
+  </section>
+</main>
+{% endblock %}
+{% block script %}<script src="/static/guide.js?v={{ v }}"></script>{% endblock %}
